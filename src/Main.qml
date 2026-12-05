@@ -25,13 +25,6 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Quit]; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
     Shortcut { sequence: "/"; context: Qt.ApplicationShortcut; onActivated: searchField.forceActiveFocus() }
 
-    // Whether Qt reports this key as a modifier key. The compositor may deliver
-    // Super as Key_Super_L/Key_Super_R or Key_Meta, so all of them count.
-    function isModifier(key) {
-        return key === Qt.Key_Meta || key === Qt.Key_Super_L || key === Qt.Key_Super_R
-            || key === Qt.Key_Shift || key === Qt.Key_Control || key === Qt.Key_Alt
-    }
-
     // The held modifiers as SUPER/SHIFT/CTRL/ALT tokens, read from the event's
     // authoritative modifier mask rather than from guessing each key.
     function modsFrom(mods) {
@@ -208,7 +201,7 @@ ApplicationWindow {
         const hit = backend.conflictFor(c, dlg.mode === "rebind" ? dlg.oldCombo : "")
         if (hit) {
             conflictLabel.text = qsTr("Conflict: %1").arg(hit)
-            conflictLabel.color = theme.accent === "#ff0000" ? "#f7768e" : "#f7768e"
+            conflictLabel.color = "#f7768e"
             conflictLabel.visible = true
         } else {
             conflictLabel.text = qsTr("No conflict")

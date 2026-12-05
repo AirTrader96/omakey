@@ -473,6 +473,13 @@ bool Backend::writeBlockAndReload(QString *error) {
         QFile::copy(m_bindingsFile, backup);
     }
 
+    // Keep the config directory tidy: retain only the newest few backups.
+    const QDir backupDir(QFileInfo(m_bindingsFile).absolutePath());
+    const QFileInfoList backups =
+        backupDir.entryInfoList({QFileInfo(m_bindingsFile).fileName() + ".omakey.bak.*"}, QDir::Files, QDir::Time);
+    for (int i = 5; i < backups.size(); ++i)
+        QFile::remove(backups[i].absoluteFilePath());
+
     bool wrote = false;
     if (updated != content) {
         QFile tmp(m_bindingsFile + ".omakey.tmp");
