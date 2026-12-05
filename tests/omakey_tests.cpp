@@ -204,6 +204,88 @@ private slots:
         QCOMPARE(translator.translate("Main", "%n bindings", nullptr, 25), QString("%n биндов"));
     }
 
+    // The safety property: a successful change writes the managed block, and a
+    // validation error rolls the previous file back. Run against fake hyprctl
+    // and omarchy on PATH so no real config or compositor is touched.
+    void writeBlockAndRollback()
+    {
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        QVERIFY(QDir().mkpath(bin));
+        QVERIFY(QDir().mkpath(home));
+
+        QFile hyprctl(bin + "/hyprctl");
+        QVERIFY(hyprctl.open(QIODevice::WriteOnly));
+        hyprctl.write("#!/bin/sh\n"
+                      "case \"$1\" in\n"
+                      "  reload) echo ok ;;\n"
+                      "  configerrors) cat \"" + dir.filePath("configerrors.txt").toUtf8() + "\" 2>/dev/null ;;\n"
+                      "esac\n");
+        hyprctl.close();
+        QFile::setPermissions(bin + "/hyprctl", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile omarchy(bin + "/omarchy");
+        QVERIFY(omarchy.open(QIODevice::WriteOnly));
+        omarchy.write("#!/bin/sh\nexit 0\n");
+        omarchy.close();
+        QFile::setPermissions(bin + "/omarchy", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile cf(dir.filePath("configerrors.txt"));
+        QVERIFY(cf.open(QIODevice::WriteOnly));
+        cf.write("");
+        cf.close();
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        const QByteArray oldPath = qgetenv("PATH");
+        const QByteArray oldHome = qgetenv("HOME");
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        Backend backend(bindings, state);
+
+        QVariantMap rebind;
+        rebind.insert("type", "rebind");
+        rebind.insert("old_combo", "SUPER + F");
+        rebind.insert("new_combo", "SUPER + SHIFT + F");
+        rebind.insert("description", "Full screen");
+        rebind.insert("kind", "lua");
+        rebind.insert("arg", "hl.dsp.window.fullscreen({ mode = \"fullscreen\" })");
+        backend.saveOverride(rebind, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+
+        QFile rb(bindings);
+        QVERIFY(rb.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(rb.readAll()).contains("o.rebind(\"SUPER + SHIFT + F\""));
+
+        // A validation error now: the next change must roll back.
+        QVERIFY(cf.open(QIODevice::WriteOnly));
+        cf.write("Error: invalid binding\n");
+        cf.close();
+
+        QVariantMap add;
+        add.insert("type", "add");
+        add.insert("new_combo", "SUPER + COMMA");
+        add.insert("description", "Terminal");
+        add.insert("action_type", "cmd");
+        add.insert("action_value", "alacritty");
+        backend.saveOverride(add, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+
+        QFile rb2(bindings);
+        QVERIFY(rb2.open(QIODevice::ReadOnly));
+        const QString after = QString::fromUtf8(rb2.readAll());
+        QVERIFY(!after.contains("alacritty"));                    // rolled back
+        QVERIFY(after.contains("o.rebind(\"SUPER + SHIFT + F\"")); // prior change kept
+
+        qputenv("PATH", oldPath);
+        qputenv("HOME", oldHome);
+    }
+
 private:
     static void write(const QString &path, const QByteArray &contents)
     {

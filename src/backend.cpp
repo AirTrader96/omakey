@@ -387,7 +387,11 @@ QString Backend::conflictFor(const QString &combo, const QString &ignoreCombo) c
 // ---- writing -------------------------------------------------------------
 
 bool Backend::writeBlockAndReload(QString *error) {
-    const QString backup = m_bindingsFile + ".omakey.bak." + QString::number(QDateTime::currentSecsSinceEpoch());
+    // Milliseconds keep two saves in the same second from colliding on one
+    // backup name; QFile::copy refuses to overwrite, so a collision would
+    // silently keep the older backup and roll back to the wrong state.
+    const QString backup =
+        m_bindingsFile + ".omakey.bak." + QString::number(QDateTime::currentMSecsSinceEpoch());
 
     QString content;
     QFile in(m_bindingsFile);
@@ -436,8 +440,10 @@ bool Backend::writeBlockAndReload(QString *error) {
 
     // Backup before touching anything, then write atomically beside the file
     // and rename over it, so a crash mid-write cannot leave a truncated config.
-    if (QFileInfo::exists(m_bindingsFile))
+    if (QFileInfo::exists(m_bindingsFile)) {
+        QFile::remove(backup);
         QFile::copy(m_bindingsFile, backup);
+    }
 
     bool wrote = false;
     if (updated != content) {
