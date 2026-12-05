@@ -1,0 +1,85 @@
+# omakey
+
+Rebind Omarchy and Hyprland keybindings without conflicts.
+
+![omakey](docs/omakey.png)
+
+omakey lists every active Hyprland/Omarchy keybinding, lets you rebind an
+action to a new combination, add new bindings, or unbind — with live conflict
+checking so a new combination can never silently shadow an existing one. It is
+a native Qt Quick app that follows the Omarchy theme, accent, window rounding
+and language in real time, the same way Hype, Monologue and Omacut do.
+
+## Why this exists
+
+Changing a keybinding by hand is error-prone: pick a combination that is
+already taken and Hyprland shadows or drops one of the two actions, and a
+typo in `bindings.lua` can leave Hyprland without a working config. omakey:
+
+- **Shows the truth.** It reads the same records `omarchy menu keybindings`
+  uses, so keys are resolved to their symbols and descriptions are in the
+  desktop's language.
+- **Warns before a conflict.** Every new combination is normalized and checked
+  against all active bindings and your own pending changes.
+- **Never breaks the system.** Changes are written atomically into a marked
+  `-- omakey:begin … -- omakey:end` block inside
+  `~/.config/hypr/bindings.lua`, then validated with `hyprctl reload` and
+  `hyprctl configerrors`. Any error rolls the previous file straight back.
+
+## Install
+
+```sh
+bin/install
+```
+
+This builds the binary and installs it with `makepkg -fsi`; omakey then shows
+up in the Omarchy app launcher (`Super + Space`) as **omakey**.
+
+Requirements are part of Omarchy already: `qmake6`, `make`, a C++ compiler,
+and Qt's base/declarative/wayland modules. The package lists them as
+dependencies.
+
+## Usage
+
+- **Rebind** — press *Rebind* on a row, then either click the recorder and
+  press the new combination, or type it (`SUPER + SHIFT + K`). A red label
+  appears the moment the combination is already taken.
+- **New binding** — *New binding* adds a launch, command, menu route, panel
+  or Omarchy toggle to a combination of your choice.
+- **Unbind** — press *Unbind* on a custom binding to free its combination.
+- **My changes** — lists what omakey added, so you can edit or delete it, or
+  *Reset all* to restore the defaults.
+- System keys (media keys, mouse and lid-switch binds) are shown read-only.
+
+### Keyboard
+
+| Key | Action |
+| --- | ------ |
+| `/` | Focus search |
+| `?` | Show shortcuts |
+| `Q` | Quit |
+| `Esc` | Close dialog |
+
+## How it writes
+
+omakey appends its bindings as a single managed block:
+
+```lua
+-- omakey:begin (managed by omakey — do not edit)
+hl.unbind("SUPER + F")
+o.rebind("SUPER + SHIFT + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+-- omakey:end
+```
+
+It never touches the rest of the file, keeps a timestamped backup before each
+write, and rolls back on any validation error.
+
+## Development
+
+```sh
+bin/build   # build into build/omakey
+bin/test    # run the offscreen Qt tests
+```
+
+The backend's normalization, record parsing and Lua generation are pure and
+unit-tested; the write/rollback path is exercised against a fake `hyprctl`.

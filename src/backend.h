@@ -1,0 +1,79 @@
+#pragma once
+
+#include <QObject>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QTimer>
+#include <QVariantList>
+
+// omakey's one job: list Hyprland/Omarchy keybindings, let the user rebind or
+// add combos with live conflict checking, and write the result as a managed
+// block inside ~/.config/hypr/bindings.lua. Writing is atomic and validated
+// with hyprctl reload + configerrors, rolling back on any error so a mistake
+// can never leave Hyprland without a working config.
+//
+// The authoritative list of bindings comes from Omarchy's own keybindings
+// records (the cache file behind `omarchy menu keybindings`), which resolves
+// keycodes to keysyms and localizes descriptions, so the app shows exactly
+// what the desktop shows.
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList bindings READ bindings NOTIFY bindingsChanged)
+    Q_PROPERTY(QVariantList overrides READ overrides NOTIFY overridesChanged)
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+
+public:
+    explicit Backend(const QString &bindingsFile = {}, const QString &stateFile = {}, QObject *parent = nullptr);
+
+    QVariantList bindings() const { return m_bindings; }
+    QVariantList overrides() const { return m_overrides; }
+    QString status() const { return m_status; }
+    bool busy() const { return m_busy; }
+
+    Q_INVOKABLE void reload();
+    Q_INVOKABLE QString conflictFor(const QString &combo, const QString &ignoreCombo = {}) const;
+    Q_INVOKABLE void saveOverride(const QVariantMap &entry, int index);
+    Q_INVOKABLE void removeOverride(int index);
+    Q_INVOKABLE void resetAll();
+
+    // ---- testable pure helpers -------------------------------------------
+    static QString normalizeCombo(const QString &combo);
+    static QString normalizeKey(const QString &key);
+    static QStringList splitCombos(const QString &chords);
+    static bool isSystemKey(const QString &key);
+    static QString luaString(const QString &value);
+    static QString keyToXkb(const QString &canonical);
+    static QString comboToXkb(const QString &canonicalCombo);
+    static QVariantList parseRecords(const QString &text);
+    static QString generateBlock(const QVariantList &overrides);
+    static QString conflictIn(const QVariantList &bindings, const QString &canon);
+
+signals:
+    void bindingsChanged();
+    void overridesChanged();
+    void statusChanged();
+    void busyChanged();
+
+private:
+    void loadState();
+    void onMenuFinished();
+    void writeStateJson();
+    bool writeBlockAndReload(QString *error);
+    void commit();
+    void setStatus(const QString &s);
+    void setBusy(bool b);
+
+    QString newestRecordsFile() const;
+
+    QString m_bindingsFile;
+    QString m_stateFile;
+    QVariantList m_bindings;
+    QVariantList m_overrides;
+    QString m_status;
+    QString m_menuOutput;
+    bool m_busy = false;
+
+    QProcess m_menuProcess;
+    QTimer m_menuTimeout;
+};

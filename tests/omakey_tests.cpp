@@ -1,0 +1,217 @@
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "backend.h"
+#include "theme.h"
+#include "translator.h"
+
+class OmakeyTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void normalizeComboForms()
+    {
+        QCOMPARE(Backend::normalizeCombo("SUPER + K"), QString("SUPER + K"));
+        QCOMPARE(Backend::normalizeCombo("SUPER SHIFT + RETURN"), QString("SUPER + SHIFT + RETURN"));
+        QCOMPARE(Backend::normalizeCombo("SUPER CTRL + T"), QString("SUPER + CTRL + T"));
+        QCOMPARE(Backend::normalizeCombo("CTRL ALT + DELETE"), QString("CTRL + ALT + DELETE"));
+        QCOMPARE(Backend::normalizeCombo("SUPER+SHIFT+R"), QString("SUPER + SHIFT + R"));
+        QCOMPARE(Backend::normalizeCombo("CONTROL + A"), QString("CTRL + A"));
+        QCOMPARE(Backend::normalizeCombo("PRINT"), QString("PRINT"));
+        // Modifiers are always ordered SUPER, SHIFT, CTRL, ALT.
+        QCOMPARE(Backend::normalizeCombo("ALT SUPER + F"), QString("SUPER + ALT + F"));
+    }
+
+    void normalizeKeyFoldsAliases()
+    {
+        QCOMPARE(Backend::normalizeKey("comma"), QString("COMMA"));
+        QCOMPARE(Backend::normalizeKey("COMMA"), QString("COMMA"));
+        QCOMPARE(Backend::normalizeKey(","), QString("COMMA"));
+        QCOMPARE(Backend::normalizeKey("grave"), QString("GRAVE"));
+        QCOMPARE(Backend::normalizeKey("~"), QString("GRAVE"));
+        QCOMPARE(Backend::normalizeKey("enter"), QString("RETURN"));
+        QCOMPARE(Backend::normalizeKey("esc"), QString("ESCAPE"));
+        QCOMPARE(Backend::normalizeKey("a"), QString("A"));
+        // Case-sensitive keysyms are kept verbatim.
+        QCOMPARE(Backend::normalizeKey("XF86AudioMute"), QString("XF86AudioMute"));
+        QCOMPARE(Backend::normalizeKey("code:59"), QString("code:59"));
+        QCOMPARE(Backend::normalizeKey("mouse:272"), QString("mouse:272"));
+    }
+
+    void splitCombosHandlesAlternatives()
+    {
+        const QStringList c = Backend::splitCombos("SUPER + W / SUPER + Q");
+        QCOMPARE(c.size(), 2);
+        QCOMPARE(c[0], QString("SUPER + W"));
+        QCOMPARE(c[1], QString("SUPER + Q"));
+    }
+
+    void systemKeyDetection()
+    {
+        QVERIFY(Backend::isSystemKey("XF86AudioMute"));
+        QVERIFY(Backend::isSystemKey("mouse:272"));
+        QVERIFY(Backend::isSystemKey("switch:on:Lid Switch"));
+        QVERIFY(!Backend::isSystemKey("A"));
+        QVERIFY(!Backend::isSystemKey("RETURN"));
+    }
+
+    void xkbConversion()
+    {
+        QCOMPARE(Backend::keyToXkb("COMMA"), QString("comma"));
+        QCOMPARE(Backend::keyToXkb("GRAVE"), QString("grave"));
+        QCOMPARE(Backend::keyToXkb("A"), QString("A"));
+        QCOMPARE(Backend::comboToXkb("SUPER + COMMA"), QString("SUPER + comma"));
+        QCOMPARE(Backend::comboToXkb("SUPER + SHIFT + K"), QString("SUPER + SHIFT + K"));
+    }
+
+    void luaStringEscapes()
+    {
+        QCOMPARE(Backend::luaString("a\"b"), QString("a\\\"b"));
+        QCOMPARE(Backend::luaString("a\\b"), QString("a\\\\b"));
+    }
+
+    void parseRecordsExtractsFields()
+    {
+        const QString text =
+            "SUPER + F                           \u2192 \u041f\u043e\u043b\u043d\u044b\u0439 "
+            "\u044d\u043a\u0440\u0430\u043d\tlua\thl.dsp.window.fullscreen({ mode = \"fullscreen\" })\n"
+            "SUPER + W / SUPER + Q               \u2192 \u0417\u0430\u043a\u0440\u044b\u0442\u044c "
+            "\u043e\u043a\u043d\u043e\tlua\thl.dsp.window.close()\n"
+            "ALT + XF86AudioMute                 \u2192 Mute\texec\tomarchy-audio-output-switch\n";
+
+        const QVariantList records = Backend::parseRecords(text);
+        QCOMPARE(records.size(), 3);
+
+        const QVariantMap first = records[0].toMap();
+        QCOMPARE(first.value("combo").toString(), QString("SUPER + F"));
+        QCOMPARE(first.value("kind").toString(), QString("lua"));
+        QVERIFY(first.value("rebindable").toBool());
+        QVERIFY(!first.value("system").toBool());
+
+        const QVariantMap second = records[1].toMap();
+        QCOMPARE(second.value("canons").toStringList().size(), 2);
+
+        const QVariantMap third = records[2].toMap();
+        QVERIFY(third.value("system").toBool());
+        QVERIFY(!third.value("rebindable").toBool());
+    }
+
+    void generateBlockWritesRebindAddAndUnbind()
+    {
+        QVariantList overrides;
+        QVariantMap rebind;
+        rebind.insert("type", "rebind");
+        rebind.insert("old_combo", "SUPER + F");
+        rebind.insert("new_combo", "SUPER + SHIFT + F");
+        rebind.insert("description", "Full screen");
+        rebind.insert("kind", "lua");
+        rebind.insert("arg", "hl.dsp.window.fullscreen({ mode = \"fullscreen\" })");
+        overrides.append(rebind);
+
+        QVariantMap add;
+        add.insert("type", "add");
+        add.insert("new_combo", "SUPER + COMMA");
+        add.insert("description", "Terminal");
+        add.insert("action_type", "launch");
+        add.insert("action_value", "alacritty");
+        overrides.append(add);
+
+        QVariantMap unbind;
+        unbind.insert("type", "unbind");
+        unbind.insert("old_combo", "SUPER + SHIFT + B");
+        overrides.append(unbind);
+
+        const QString block = Backend::generateBlock(overrides);
+        QVERIFY(block.contains("-- omakey:begin"));
+        QVERIFY(block.contains("-- omakey:end"));
+        QVERIFY(block.contains("hl.unbind(\"SUPER + F\")"));
+        QVERIFY(block.contains("o.rebind(\"SUPER + SHIFT + F\", \"Full screen\", hl.dsp.window.fullscreen({ mode = \"fullscreen\" }))"));
+        QVERIFY(block.contains("o.bind(\"SUPER + comma\", \"Terminal\", { launch = \"alacritty\" })"));
+        QVERIFY(block.contains("hl.unbind(\"SUPER + SHIFT + B\")"));
+    }
+
+    void conflictDetection()
+    {
+        QVariantList bindings;
+        QVariantMap m;
+        m.insert("combo", "SUPER + F");
+        m.insert("description", "Full screen");
+        m.insert("canons", QStringList{"SUPER + F"});
+        bindings.append(m);
+
+        QCOMPARE(Backend::conflictIn(bindings, "SUPER + F"), QString("Full screen"));
+        QVERIFY(Backend::conflictIn(bindings, "SUPER + SHIFT + F").isEmpty());
+    }
+
+    // ---- theme ----------------------------------------------------------
+    void themeFallsBack()
+    {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QString("#FFD60A"));
+        QCOMPARE(theme.accentForeground(), QString("black"));
+    }
+
+    void themeReadsAccent()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("theme");
+        QFile colors(dir.path() + "/theme/colors.toml");
+        QVERIFY(colors.open(QIODevice::WriteOnly));
+        colors.write("accent = \"#112233\"\n");
+        colors.close();
+
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QString("#112233"));
+        QCOMPARE(theme.accentForeground(), QString("white"));
+    }
+
+    // ---- translator -----------------------------------------------------
+    void translatorFallsBackToEnglish()
+    {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("en"));
+        QVERIFY(translator.translate("Main", "Save").isNull());
+    }
+
+    void translatorFollowsTheLanguageFile()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/language", "ru\n");
+        write(dir.path() + "/ru.json", R"({"Save": "Сохранить", "Open": "Открыть"})");
+
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("ru"));
+        QCOMPARE(translator.translate("Main", "Save"), QString("Сохранить"));
+        QCOMPARE(translator.translate("Main", "Open"), QString("Открыть"));
+        QVERIFY(translator.translate("Main", "Quit").isNull());
+    }
+
+    void translatorPicksPluralForms()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/language", "ru\n");
+        write(dir.path() + "/en.json", R"({"%n bindings": {"one": "%n binding", "other": "%n bindings"}})");
+        write(dir.path() + "/ru.json", R"({"%n bindings": {"one": "%n бинд", "few": "%n бинда", "many": "%n биндов", "other": "%n бинда"}})");
+
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.translate("Main", "%n bindings", nullptr, 1), QString("%n бинд"));
+        QCOMPARE(translator.translate("Main", "%n bindings", nullptr, 3), QString("%n бинда"));
+        QCOMPARE(translator.translate("Main", "%n bindings", nullptr, 21), QString("%n бинд"));
+        QCOMPARE(translator.translate("Main", "%n bindings", nullptr, 25), QString("%n биндов"));
+    }
+
+private:
+    static void write(const QString &path, const QByteArray &contents)
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(contents);
+    }
+};
+
+QTEST_MAIN(OmakeyTests)
+#include "omakey_tests.moc"

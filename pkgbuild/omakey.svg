@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Omarchy default accent -->
+  <rect width="64" height="64" rx="14" fill="#FFD60A"/>
+  <!-- keycap -->
+  <rect x="13" y="9" width="38" height="46" rx="7" fill="#13141c"/>
+  <!-- modifier bar (the "Super" hint) -->
+  <rect x="21" y="15" width="22" height="4" rx="2" fill="#FFD60A" opacity="0.85"/>
+  <!-- the letter K -->
+  <path d="M25 27 V49 M25 38 L40 27 M25 38 L40 49"
+        stroke="#FFD60A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

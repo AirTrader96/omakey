@@ -1,0 +1,534 @@
+#include "backend.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QStandardPaths>
+
+#include <algorithm>
+#include <unistd.h>
+
+// The environment the subprocesses need: hyprctl and omarchy both talk to the
+// running compositor through HYPRLAND_INSTANCE_SIGNATURE. A GUI launched from
+// the launcher may not inherit it, so find the newest instance when it is
+// missing, the same way omarchy's own scripts do.
+static QProcessEnvironment backendEnv() {
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    if (!env.contains("HYPRLAND_INSTANCE_SIGNATURE")) {
+        const QDir run(QString("/run/user/%1/hypr").arg(getuid()));
+        if (run.exists()) {
+            const auto instances = run.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+            if (!instances.isEmpty())
+                env.insert("HYPRLAND_INSTANCE_SIGNATURE", instances.first().fileName());
+        }
+    }
+    return env;
+}
+
+Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject *parent)
+    : QObject(parent),
+      m_bindingsFile(bindingsFile.isEmpty() ? QDir::homePath() + "/.config/hypr/bindings.lua" : bindingsFile),
+      m_stateFile(stateFile.isEmpty() ? QDir::homePath() + "/.local/state/omakey/overrides.json" : stateFile) {
+    m_menuProcess.setProcessEnvironment(backendEnv());
+    m_menuTimeout.setSingleShot(true);
+    m_menuTimeout.setInterval(20000);
+    connect(&m_menuTimeout, &QTimer::timeout, &m_menuProcess, &QProcess::kill);
+    connect(&m_menuProcess, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
+        onMenuFinished();
+    });
+
+    loadState();
+}
+
+void Backend::onMenuFinished() {
+    m_menuTimeout.stop();
+    m_menuOutput = QString::fromUtf8(m_menuProcess.readAllStandardOutput());
+
+    // Prefer the records cache the menu refreshes as a side effect; it
+    // carries the dispatcher and argument for each binding. Fall back to
+    // the plain --print output (chords and description only) when there is
+    // no cache, in which case rebinding is simply not offered.
+    QString text;
+    const QString recFile = newestRecordsFile();
+    if (!recFile.isEmpty()) {
+        QFile f(recFile);
+        if (f.open(QIODevice::ReadOnly))
+            text = QString::fromUtf8(f.readAll());
+    }
+    if (text.trimmed().isEmpty())
+        text = m_menuOutput;
+
+    m_bindings = parseRecords(text);
+    emit bindingsChanged();
+    setStatus(m_bindings.isEmpty() ? tr("No bindings found") : tr("%n bindings", "", m_bindings.size()));
+    setBusy(false);
+}
+
+void Backend::setStatus(const QString &s) {
+    if (m_status == s)
+        return;
+    m_status = s;
+    emit statusChanged();
+}
+
+void Backend::setBusy(bool b) {
+    if (m_busy == b)
+        return;
+    m_busy = b;
+    emit busyChanged();
+}
+
+void Backend::reload() {
+    if (m_busy)
+        return;
+    setBusy(true);
+    setStatus(tr("Loading…"));
+    m_menuOutput.clear();
+
+    const QString omarchy = QStandardPaths::findExecutable("omarchy");
+    if (omarchy.isEmpty()) {
+        // No Omarchy on PATH: still try to read an existing cache file.
+        m_menuOutput.clear();
+        onMenuFinished();
+        return;
+    }
+    m_menuProcess.start(omarchy, {"menu", "keybindings", "--print"});
+    m_menuTimeout.start();
+}
+
+QString Backend::newestRecordsFile() const {
+    const QDir dir(QDir::homePath() + "/.cache/omarchy");
+    QStringList files;
+    for (const QFileInfo &info : dir.entryInfoList({"keybindings-*.records"}, QDir::Files, QDir::Time))
+        files << info.absoluteFilePath();
+    return files.isEmpty() ? QString() : files.first();
+}
+
+void Backend::loadState() {
+    QFile f(m_stateFile);
+    if (f.open(QIODevice::ReadOnly)) {
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        if (doc.isObject())
+            m_overrides = doc.object().value("overrides").toArray().toVariantList();
+    }
+    emit overridesChanged();
+}
+
+void Backend::writeStateJson() {
+    QDir().mkpath(QFileInfo(m_stateFile).absolutePath());
+    QJsonObject root;
+    root.insert("overrides", QJsonArray::fromVariantList(m_overrides));
+
+    QFile tmp(m_stateFile + ".tmp");
+    if (!tmp.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return;
+    tmp.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    tmp.close();
+    QFile::remove(m_stateFile);
+    QFile::rename(tmp.fileName(), m_stateFile);
+}
+
+// ---- combo normalization ------------------------------------------------
+
+QString Backend::normalizeKey(const QString &key) {
+    const QString t = key.trimmed();
+    if (t.isEmpty())
+        return QString();
+    const QString lower = t.toLower();
+    // Keysyms like XF86… and the code:/mouse:/switch: names are case-sensitive
+    // and must be kept exactly as written.
+    if (lower.startsWith("code:") || lower.startsWith("mouse:") || lower.startsWith("switch:") ||
+        lower.startsWith("xf86"))
+        return t;
+
+    const QString u = t.toUpper();
+    if (u == "~" || u == "`") return "GRAVE";
+    if (u == ",") return "COMMA";
+    if (u == ".") return "PERIOD";
+    if (u == "-") return "MINUS";
+    if (u == "=") return "EQUAL";
+    if (u == "/") return "SLASH";
+    if (u == ";") return "SEMICOLON";
+    if (u == "'") return "APOSTROPHE";
+    if (u == "[") return "BRACKETLEFT";
+    if (u == "]") return "BRACKETRIGHT";
+    if (u == "\\") return "BACKSLASH";
+    if (u == "ENTER") return "RETURN";
+    if (u == "ESC") return "ESCAPE";
+    if (u == "DEL") return "DELETE";
+    if (u == "PRIOR" || u == "PAGE_UP") return "PAGEUP";
+    if (u == "NEXT" || u == "PAGE_DOWN") return "PAGEDOWN";
+    return u;
+}
+
+QString Backend::normalizeCombo(const QString &combo) {
+    static const QStringList order{"SUPER", "SHIFT", "CTRL", "ALT"};
+    static const QRegularExpression splitter("[\\s+]+");
+
+    QStringList mods;
+    QString key;
+    const QStringList tokens = combo.split(splitter, Qt::SkipEmptyParts);
+    for (const QString &raw : tokens) {
+        const QString u = raw.toUpper();
+        if (u == "SUPER" || u == "SHIFT" || u == "CTRL" || u == "ALT" || u == "CONTROL") {
+            const QString m = (u == "CONTROL") ? "CTRL" : u;
+            if (!mods.contains(m))
+                mods.append(m);
+        } else {
+            key = normalizeKey(raw);
+        }
+    }
+
+    std::sort(mods.begin(), mods.end(), [&](const QString &a, const QString &b) {
+        return order.indexOf(a) < order.indexOf(b);
+    });
+
+    QStringList out = mods;
+    if (!key.isEmpty())
+        out.append(key);
+    return out.join(" + ");
+}
+
+QStringList Backend::splitCombos(const QString &chords) {
+    static const QRegularExpression splitter("\\s*/\\s*");
+    QStringList result;
+    for (const QString &part : chords.split(splitter, Qt::SkipEmptyParts)) {
+        const QString c = normalizeCombo(part);
+        if (!c.isEmpty() && !result.contains(c))
+            result.append(c);
+    }
+    return result;
+}
+
+bool Backend::isSystemKey(const QString &key) {
+    const QString k = key.trimmed().toLower();
+    return k.startsWith("xf86") || k.startsWith("mouse") || k.startsWith("switch") || k.startsWith("code:");
+}
+
+QString Backend::luaString(const QString &value) {
+    QString out = value;
+    out.replace("\\", "\\\\");
+    out.replace("\"", "\\\"");
+    out.replace("\n", "\\n");
+    out.remove('\r');
+    return out;
+}
+
+QString Backend::keyToXkb(const QString &canonical) {
+    static const QHash<QString, QString> map{
+        {"GRAVE", "grave"},         {"COMMA", "comma"},       {"PERIOD", "period"},
+        {"MINUS", "minus"},         {"EQUAL", "equal"},       {"SLASH", "slash"},
+        {"SEMICOLON", "semicolon"}, {"APOSTROPHE", "apostrophe"},
+        {"BRACKETLEFT", "bracketleft"}, {"BRACKETRIGHT", "bracketright"},
+        {"BACKSLASH", "backslash"},
+    };
+    return map.value(canonical, canonical);
+}
+
+QString Backend::comboToXkb(const QString &canonicalCombo) {
+    QStringList parts = canonicalCombo.split(" + ");
+    if (parts.isEmpty())
+        return canonicalCombo;
+    parts.last() = keyToXkb(parts.last());
+    return parts.join(" + ");
+}
+
+// ---- records parsing -----------------------------------------------------
+
+QVariantList Backend::parseRecords(const QString &text) {
+    QVariantList out;
+    const QStringList lines = text.split('\n');
+    for (QString line : lines) {
+        if (line.endsWith('\r'))
+            line.chop(1);
+        if (line.trimmed().isEmpty())
+            continue;
+
+        const int tab = line.indexOf('\t');
+        const QString head = tab >= 0 ? line.left(tab) : line;
+        const QString rest = tab >= 0 ? line.mid(tab + 1) : QString();
+
+        const int arrow = head.indexOf(QStringLiteral("\u2192"));
+        if (arrow < 0)
+            continue;
+        const QString chords = head.left(arrow).trimmed();
+        const QString description = head.mid(arrow + 1).trimmed();
+
+        QString kind, arg;
+        if (tab >= 0) {
+            const int tab2 = rest.indexOf('\t');
+            kind = (tab2 >= 0 ? rest.left(tab2) : rest).trimmed();
+            arg = (tab2 >= 0 ? rest.mid(tab2 + 1) : QString()).trimmed();
+        }
+
+        const QStringList canons = splitCombos(chords);
+        if (canons.isEmpty())
+            continue;
+
+        bool system = false;
+        for (const QString &c : canons) {
+            if (isSystemKey(c.section(" + ", -1))) {
+                system = true;
+                break;
+            }
+        }
+        const bool rebindable = (kind == "exec" || kind == "lua") && !system;
+
+        QVariantMap m;
+        m.insert("combo", chords);
+        m.insert("canon", canons.first());
+        m.insert("canons", canons);
+        m.insert("description", description);
+        m.insert("kind", kind);
+        m.insert("arg", arg);
+        m.insert("system", system);
+        m.insert("rebindable", rebindable);
+        out.append(m);
+    }
+    return out;
+}
+
+// ---- Lua block generation -----------------------------------------------
+
+QString Backend::generateBlock(const QVariantList &overrides) {
+    QStringList lines;
+    lines << "-- omakey:begin (managed by omakey — do not edit)";
+    for (const QVariant &v : overrides) {
+        const QVariantMap o = v.toMap();
+        const QString type = o.value("type").toString();
+
+        if (type == "rebind") {
+            const QString oldCombo = o.value("old_combo").toString().trimmed();
+            const QString newCombo = o.value("new_combo").toString().trimmed();
+            const QString description = o.value("description").toString().trimmed();
+            const QString kind = o.value("kind").toString();
+            const QString arg = o.value("arg").toString().trimmed();
+            if (!oldCombo.isEmpty())
+                lines << "hl.unbind(\"" + luaString(comboToXkb(oldCombo)) + "\")";
+            if (newCombo.isEmpty())
+                continue;
+            const QString combo = comboToXkb(newCombo);
+            const QString desc = description.isEmpty() ? "nil" : "\"" + luaString(description) + "\"";
+            if (kind == "lua" && !arg.isEmpty())
+                lines << "o.rebind(\"" + combo + "\", " + desc + ", " + arg + ")";
+            else if (kind == "exec" && !arg.isEmpty())
+                lines << "o.rebind(\"" + combo + "\", " + desc + ", \"" + luaString(arg) + "\")";
+        } else if (type == "add") {
+            const QString newCombo = o.value("new_combo").toString().trimmed();
+            const QString description = o.value("description").toString().trimmed();
+            const QString actionType = o.value("action_type").toString();
+            const QString value = o.value("action_value").toString().trimmed();
+            if (newCombo.isEmpty())
+                continue;
+            const QString combo = comboToXkb(newCombo);
+            const QString desc = description.isEmpty() ? "nil" : "\"" + luaString(description) + "\"";
+            if (actionType == "launch")
+                lines << "o.bind(\"" + combo + "\", " + desc + ", { launch = \"" + luaString(value) + "\" })";
+            else if (actionType == "menu")
+                lines << "o.bind(\"" + combo + "\", " + desc + ", { menu = \"" + luaString(value) + "\" })";
+            else if (actionType == "panel")
+                lines << "o.bind(\"" + combo + "\", " + desc + ", { panel = \"" + luaString(value) + "\" })";
+            else if (actionType == "toggle")
+                lines << "o.bind_toggle(\"" + combo + "\", " + desc + ", \"" + luaString(value) + "\")";
+            else
+                lines << "o.bind(\"" + combo + "\", " + desc + ", \"" + luaString(value) + "\")";
+        } else if (type == "unbind") {
+            const QString oldCombo = o.value("old_combo").toString().trimmed();
+            if (!oldCombo.isEmpty())
+                lines << "hl.unbind(\"" + luaString(comboToXkb(oldCombo)) + "\")";
+        }
+    }
+    lines << "-- omakey:end";
+    return lines.join('\n') + '\n';
+}
+
+// ---- conflict detection ---------------------------------------------------
+
+QString Backend::conflictIn(const QVariantList &bindings, const QString &canon) {
+    for (const QVariant &v : bindings) {
+        const QVariantMap m = v.toMap();
+        if (m.value("canons").toStringList().contains(canon)) {
+            const QString desc = m.value("description").toString();
+            return desc.isEmpty() ? m.value("combo").toString() : desc;
+        }
+    }
+    return QString();
+}
+
+QString Backend::conflictFor(const QString &combo, const QString &ignoreCombo) const {
+    const QString canon = normalizeCombo(combo);
+    if (canon.isEmpty() || !canon.contains(" + "))
+        return QString();
+    const QString ignore = normalizeCombo(ignoreCombo);
+    if (!ignore.isEmpty() && canon == ignore)
+        return QString();
+
+    const QString hit = conflictIn(m_bindings, canon);
+    if (!hit.isEmpty())
+        return hit;
+
+    for (const QVariant &v : m_overrides) {
+        const QVariantMap o = v.toMap();
+        const QString old = o.value("old_combo").toString().trimmed();
+        if (!ignore.isEmpty() && normalizeCombo(old) == ignore)
+            continue; // the override being edited
+        const QString nc = normalizeCombo(o.value("new_combo").toString());
+        if (!nc.isEmpty() && nc == canon)
+            return o.value("description").toString();
+    }
+    return QString();
+}
+
+// ---- writing -------------------------------------------------------------
+
+bool Backend::writeBlockAndReload(QString *error) {
+    const QString backup = m_bindingsFile + ".omakey.bak." + QString::number(QDateTime::currentSecsSinceEpoch());
+
+    QString content;
+    QFile in(m_bindingsFile);
+    if (in.open(QIODevice::ReadOnly))
+        content = QString::fromUtf8(in.readAll());
+    in.close();
+    if (content.isEmpty() && !QFileInfo::exists(m_bindingsFile)) {
+        // A fresh machine with no bindings.lua yet: start from nothing, but
+        // only if the file truly does not exist, so an empty-but-present file
+        // is preserved rather than treated as missing.
+        content.clear();
+    }
+
+    const QString block = generateBlock(m_overrides);
+    const QString startMarker = "-- omakey:begin";
+    const QString endMarker = "-- omakey:end";
+    const int si = content.indexOf(startMarker);
+    const int ei = content.indexOf(endMarker);
+
+    QString updated;
+    if (m_overrides.isEmpty()) {
+        if (si >= 0 && ei > si) {
+            updated = content.left(si);
+            QString tail = content.mid(ei + endMarker.length());
+            if (tail.startsWith('\n'))
+                tail.remove(0, 1);
+            updated += tail;
+        } else {
+            updated = content;
+        }
+    } else {
+        if (si >= 0 && ei > si) {
+            updated = content.left(si);
+            updated += block;
+            QString tail = content.mid(ei + endMarker.length());
+            if (tail.startsWith('\n'))
+                tail.remove(0, 1);
+            updated += tail;
+        } else {
+            updated = content;
+            if (!updated.isEmpty() && !updated.endsWith('\n'))
+                updated += '\n';
+            updated += '\n' + block;
+        }
+    }
+
+    // Backup before touching anything, then write atomically beside the file
+    // and rename over it, so a crash mid-write cannot leave a truncated config.
+    if (QFileInfo::exists(m_bindingsFile))
+        QFile::copy(m_bindingsFile, backup);
+
+    bool wrote = false;
+    if (updated != content) {
+        QFile tmp(m_bindingsFile + ".omakey.tmp");
+        if (!tmp.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            if (error)
+                *error = tr("Cannot write %1").arg(m_bindingsFile);
+            return false;
+        }
+        tmp.write(updated.toUtf8());
+        tmp.close();
+        QFile::remove(m_bindingsFile);
+        if (!QFile::rename(tmp.fileName(), m_bindingsFile)) {
+            if (error)
+                *error = tr("Cannot replace %1").arg(m_bindingsFile);
+            return false;
+        }
+        wrote = true;
+    }
+
+    // Validate. Hyprland reloads on save automatically, but force it and then
+    // check configerrors; anything reported rolls the previous file back.
+    if (wrote) {
+        QProcess reload;
+        reload.setProcessEnvironment(backendEnv());
+        reload.start("hyprctl", {"reload"});
+        reload.waitForStarted(3000);
+        reload.waitForFinished(8000);
+        const QString reloadOut = QString::fromUtf8(reload.readAllStandardOutput()) +
+                                  QString::fromUtf8(reload.readAllStandardError());
+
+        QProcess errors;
+        errors.setProcessEnvironment(backendEnv());
+        errors.start("hyprctl", {"configerrors"});
+        errors.waitForStarted(3000);
+        errors.waitForFinished(8000);
+        const QString errorsOut = QString::fromUtf8(errors.readAllStandardOutput()) +
+                                  QString::fromUtf8(errors.readAllStandardError());
+
+        const bool reloadOk = reloadOut.trimmed().contains("ok");
+        const bool errorsOk = errorsOut.trimmed().isEmpty();
+
+        if (!reloadOk || !errorsOk) {
+            // Roll back and reload the restored config.
+            QFile::remove(m_bindingsFile);
+            QFile::copy(backup, m_bindingsFile);
+            QProcess restore;
+            restore.setProcessEnvironment(backendEnv());
+            restore.start("hyprctl", {"reload"});
+            restore.waitForStarted(3000);
+            restore.waitForFinished(8000);
+            if (error)
+                *error = !reloadOk ? reloadOut.trimmed() : errorsOut.trimmed();
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void Backend::commit() {
+    setBusy(true);
+    QString error;
+    const bool ok = writeBlockAndReload(&error);
+    if (ok)
+        writeStateJson();
+    setStatus(ok ? tr("Changes applied") : tr("Error: %1").arg(error));
+    emit overridesChanged();
+    setBusy(false);
+    if (ok)
+        reload();
+}
+
+void Backend::saveOverride(const QVariantMap &entry, int index) {
+    if (index >= 0 && index < m_overrides.size())
+        m_overrides[index] = entry;
+    else
+        m_overrides.append(entry);
+    commit();
+}
+
+void Backend::removeOverride(int index) {
+    if (index < 0 || index >= m_overrides.size())
+        return;
+    m_overrides.removeAt(index);
+    commit();
+}
+
+void Backend::resetAll() {
+    if (m_overrides.isEmpty())
+        return;
+    m_overrides.clear();
+    commit();
+}

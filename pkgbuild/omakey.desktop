@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=omakey
+Name[ru]=omakey
+Comment=Rebind Omarchy keybindings without conflicts
+Comment[ru]=Переназначение горячих клавиш Omarchy без конфликтов
+Exec=omakey
+Icon=omakey
+Terminal=false
+Categories=Utility;Settings;
+Keywords=keyboard;shortcuts;bindings;keys;
+Keywords[ru]=клавиатура;горячие клавиши;бинды;сочетания;
+StartupWMClass=omakey

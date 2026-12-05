@@ -1,0 +1,654 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    width: 980
+    height: 700
+    minimumWidth: 680
+    minimumHeight: 480
+    visible: true
+    title: "omakey"
+    color: "#0e0e10"
+
+    Material.theme: Material.Dark
+    Material.accent: theme.accent
+    Material.roundedScale: theme.radius
+
+    property string activeTab: "all"
+    property var rows: []
+    property bool helpVisible: false
+
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: StandardKey.Quit; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
+    Shortcut { sequence: "/"; context: Qt.ApplicationShortcut; onActivated: searchField.forceActiveFocus() }
+
+    // The key names Qt reports for the modifier keys, and how they map to the
+    // SUPER/SHIFT/CTRL/ALT tokens Omarchy writes into bindings.lua.
+    function modToken(key) {
+        switch (key) {
+        case Qt.Key_Meta: return "SUPER"
+        case Qt.Key_Shift: return "SHIFT"
+        case Qt.Key_Control: return "CTRL"
+        case Qt.Key_Alt: return "ALT"
+        }
+        return ""
+    }
+
+    function keyToken(key) {
+        if (key >= Qt.Key_A && key <= Qt.Key_Z) return String.fromCharCode(65 + (key - Qt.Key_A))
+        if (key >= Qt.Key_0 && key <= Qt.Key_9) return String(key - Qt.Key_0)
+        if (key >= Qt.Key_F1 && key <= Qt.Key_F35) return "F" + (key - Qt.Key_F1 + 1)
+        switch (key) {
+        case Qt.Key_Space: return "SPACE"
+        case Qt.Key_Return: case Qt.Key_Enter: return "RETURN"
+        case Qt.Key_Escape: return "ESCAPE"
+        case Qt.Key_Tab: case Qt.Key_Backtab: return "TAB"
+        case Qt.Key_Backspace: return "BACKSPACE"
+        case Qt.Key_Delete: return "DELETE"
+        case Qt.Key_Home: return "HOME"
+        case Qt.Key_End: return "END"
+        case Qt.Key_PageUp: return "PAGEUP"
+        case Qt.Key_PageDown: return "PAGEDOWN"
+        case Qt.Key_Left: return "LEFT"
+        case Qt.Key_Right: return "RIGHT"
+        case Qt.Key_Up: return "UP"
+        case Qt.Key_Down: return "DOWN"
+        case Qt.Key_Comma: return "COMMA"
+        case Qt.Key_Period: return "PERIOD"
+        case Qt.Key_Slash: return "SLASH"
+        case Qt.Key_Minus: return "MINUS"
+        case Qt.Key_Equal: return "EQUAL"
+        case Qt.Key_Semicolon: return "SEMICOLON"
+        case Qt.Key_Apostrophe: return "APOSTROPHE"
+        case Qt.Key_BracketLeft: return "BRACKETLEFT"
+        case Qt.Key_BracketRight: return "BRACKETRIGHT"
+        case Qt.Key_Backslash: return "BACKSLASH"
+        case Qt.Key_QuoteLeft: return "GRAVE"
+        case Qt.Key_Print: return "PRINT"
+        }
+        return ""
+    }
+
+    function refreshRows() {
+        const q = searchField.text.toLowerCase()
+        const arr = []
+        if (activeTab === "all") {
+            for (let i = 0; i < backend.bindings.length; i++) {
+                const b = backend.bindings[i]
+                const hay = (b.combo + " " + b.description).toLowerCase()
+                if (q && hay.indexOf(q) < 0) continue
+                arr.push(b)
+            }
+        } else {
+            for (let j = 0; j < backend.overrides.length; j++) {
+                const o = backend.overrides[j]
+                arr.push({ index: j, override: o })
+            }
+        }
+        rows = arr
+    }
+
+    Connections {
+        target: backend
+        function onBindingsChanged() { refreshRows() }
+        function onOverridesChanged() { refreshRows() }
+    }
+
+    // ---- dialog state ----------------------------------------------------
+    property var dlg: ({
+        mode: "rebind",          // "rebind" | "add"
+        editIndex: -1,
+        oldCombo: "",
+        kind: "",
+        arg: "",
+        actionType: "launch",
+        actionValue: "",
+        description: "",
+        newCombo: ""
+    })
+
+    function openRebind(b) {
+        dlg.mode = "rebind"
+        dlg.editIndex = -1
+        dlg.oldCombo = b.canon
+        dlg.kind = b.kind
+        dlg.arg = b.arg
+        dlg.description = b.description
+        dlg.newCombo = ""
+        comboInput.text = ""
+        comboInput.enabled = true
+        descField.text = b.description
+        recorderCombo = ""
+        dialogTitle.text = qsTr("Rebind keybinding")
+        dlgOverlay.open()
+    }
+
+    function openAdd() {
+        dlg.mode = "add"
+        dlg.editIndex = -1
+        dlg.oldCombo = ""
+        dlg.kind = ""
+        dlg.arg = ""
+        dlg.actionType = "launch"
+        dlg.actionValue = ""
+        dlg.description = ""
+        dlg.newCombo = ""
+        comboInput.text = ""
+        comboInput.enabled = true
+        descField.text = ""
+        recorderCombo = ""
+        dialogTitle.text = qsTr("New binding")
+        dlgOverlay.open()
+    }
+
+    function openEdit(o, idx) {
+        if (o.type === "rebind") {
+            dlg.mode = "rebind"
+            dlg.editIndex = idx
+            dlg.oldCombo = o.old_combo
+            dlg.kind = o.kind
+            dlg.arg = o.arg
+            dlg.description = o.description
+            dlg.newCombo = o.new_combo
+            comboInput.text = o.new_combo
+            descField.text = o.description
+            recorderCombo = o.new_combo
+            comboInput.enabled = true
+            dialogTitle.text = qsTr("Rebind keybinding")
+        } else if (o.type === "add") {
+            dlg.mode = "add"
+            dlg.editIndex = idx
+            dlg.oldCombo = ""
+            dlg.actionType = o.action_type
+            dlg.actionValue = o.action_value
+            dlg.description = o.description
+            dlg.newCombo = o.new_combo
+            comboInput.text = o.new_combo
+            descField.text = o.description
+            recorderCombo = o.new_combo
+            comboInput.enabled = true
+            dialogTitle.text = qsTr("New binding")
+        }
+        dlgOverlay.open()
+    }
+
+    function updateConflict() {
+        const c = recorderCombo.length ? recorderCombo : comboInput.text.trim()
+        if (!c) { conflictLabel.text = ""; return }
+        const hit = backend.conflictFor(c, dlg.mode === "rebind" ? dlg.oldCombo : "")
+        if (hit) {
+            conflictLabel.text = qsTr("Conflict: %1").arg(hit)
+            conflictLabel.color = theme.accent === "#ff0000" ? "#f7768e" : "#f7768e"
+            conflictLabel.visible = true
+        } else {
+            conflictLabel.text = qsTr("No conflict")
+            conflictLabel.color = "#9ece6a"
+            conflictLabel.visible = true
+        }
+    }
+
+    function saveDialog() {
+        const newCombo = (recorderCombo.length ? recorderCombo : comboInput.text.trim()).trim()
+        const description = descField.text.trim()
+
+        if (!newCombo) {
+            conflictLabel.text = qsTr("Enter a combination")
+            conflictLabel.color = "#f7768e"
+            conflictLabel.visible = true
+            return
+        }
+        if (dlg.mode === "rebind" && !newCombo) { dlgOverlay.close(); return }
+
+        let entry = {}
+        if (dlg.mode === "rebind") {
+            entry = { type: "rebind", old_combo: dlg.oldCombo, new_combo: newCombo,
+                      description: description, kind: dlg.kind, arg: dlg.arg }
+        } else {
+            const value = actionValueField.text.trim()
+            if (!value) {
+                conflictLabel.text = qsTr("Enter a value")
+                conflictLabel.color = "#f7768e"
+                conflictLabel.visible = true
+                return
+            }
+            entry = { type: "add", new_combo: newCombo, description: description,
+                      action_type: dlg.actionType, action_value: value }
+        }
+        dlgOverlay.close()
+        backend.saveOverride(entry, dlg.editIndex)
+    }
+
+    // ---- window body -----------------------------------------------------
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 18
+            spacing: 12
+
+            RowLayout {
+                spacing: 12
+                Label {
+                    text: "omakey"
+                    font.pixelSize: 22
+                    font.bold: true
+                    color: theme.accent
+                }
+                TextField {
+                    id: searchField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Search bindings or keys…")
+                    onTextChanged: refreshRows()
+                    selectByMouse: true
+                }
+                BusyIndicator {
+                    visible: backend.busy
+                    running: backend.busy
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                }
+                Label {
+                    text: backend.status
+                    color: "#7a7f95"
+                    elide: Text.ElideMiddle
+                    Layout.maximumWidth: 220
+                    visible: backend.status.length > 0
+                }
+            }
+
+            RowLayout {
+                spacing: 8
+                TabButton {
+                    text: qsTr("All bindings")
+                    checked: activeTab === "all"
+                    onClicked: { activeTab = "all"; refreshRows() }
+                }
+                TabButton {
+                    text: qsTr("My changes")
+                    checked: activeTab === "changes"
+                    onClicked: { activeTab = "changes"; refreshRows() }
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("New binding")
+                    highlighted: true
+                    onClicked: openAdd()
+                }
+                Button {
+                    text: qsTr("Reset all")
+                    onClicked: resetConfirm.open()
+                }
+            }
+
+            ListView {
+                id: listView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: rows
+                spacing: 4
+                ScrollBar.vertical: ScrollBar {}
+
+                Label {
+                    anchors.centerIn: parent
+                    text: backend.busy ? qsTr("Loading…") : qsTr("Nothing found")
+                    color: "#565f89"
+                    visible: rows.length === 0
+                }
+
+                delegate: Rectangle {
+                    width: listView.width
+                    height: 54
+                    radius: Math.min(4, theme.radius)
+                    color: (index % 2 === 0) ? "#16161e" : "#111118"
+                    border.color: "#1f2335"
+                    border.width: 1
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.preferredWidth: 150
+                            Layout.preferredHeight: 28
+                            radius: Math.min(4, theme.radius)
+                            color: "#24283b"
+                            Label {
+                                anchors.centerIn: parent
+                                text: activeTab === "all" ? modelData.combo : overrideSummary(modelData.override)
+                                color: "#e0af68"
+                                font.family: "monospace"
+                                font.pixelSize: 12
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Label {
+                                text: activeTab === "all" ? modelData.description : overrideDesc(modelData.override)
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                                color: "#c0caf5"
+                                font.pixelSize: 14
+                            }
+                            Label {
+                                visible: activeTab === "all" && (modelData.kind === "exec" || modelData.kind === "lua")
+                                text: modelData.arg
+                                elide: Text.ElideMiddle
+                                Layout.fillWidth: true
+                                color: "#565f89"
+                                font.pixelSize: 11
+                                font.family: "monospace"
+                            }
+                        }
+
+                        Label {
+                            visible: activeTab === "all" && modelData.system
+                            text: qsTr("System")
+                            color: "#565f89"
+                            font.pixelSize: 11
+                        }
+
+                        RowLayout {
+                            spacing: 6
+                            visible: activeTab === "all"
+                            Button {
+                                text: qsTr("Rebind")
+                                visible: modelData.rebindable
+                                highlighted: true
+                                onClicked: openRebind(modelData)
+                            }
+                            Button {
+                                text: qsTr("Unbind")
+                                visible: !modelData.system && !modelData.rebindable
+                                onClicked: backend.saveOverride({ type: "unbind", old_combo: modelData.canon }, -1)
+                            }
+                        }
+
+                        RowLayout {
+                            spacing: 6
+                            visible: activeTab === "changes"
+                            Button {
+                                text: qsTr("Edit")
+                                onClicked: openEdit(modelData.override, modelData.index)
+                            }
+                            Button {
+                                text: qsTr("Delete")
+                                onClicked: backend.removeOverride(modelData.index)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    function overrideSummary(o) {
+        if (o.type === "unbind") return qsTr("unbound") + " " + o.old_combo
+        return o.new_combo
+    }
+    function overrideDesc(o) {
+        if (o.type === "rebind") return qsTr("instead of %1").arg(o.old_combo) + " — " + (o.description || "")
+        if (o.type === "unbind") return qsTr("Unbound %1").arg(o.old_combo)
+        return o.description || (o.action_type === "cmd" ? o.action_value : o.action_type)
+    }
+
+    // ---- dialog overlay --------------------------------------------------
+    property string recorderCombo: ""
+
+    Rectangle {
+        id: dlgOverlay
+        anchors.fill: parent
+        color: "#000000b0"
+        visible: false
+        z: 10
+
+        function open() { visible = true; recorder.forceActiveFocus() }
+        function close() { visible = false }
+
+        MouseArea { anchors.fill: parent; onClicked: dlgOverlay.close() }
+
+        Rectangle {
+            width: 520
+            height: implicitHeight
+            anchors.centerIn: parent
+            radius: theme.radius
+            color: "#1a1b26"
+            border.color: "#292e42"
+            border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 20
+                spacing: 12
+
+                Label {
+                    id: dialogTitle
+                    text: qsTr("Rebind keybinding")
+                    font.pixelSize: 17
+                    font.bold: true
+                }
+
+                Label {
+                    visible: dlg.mode === "rebind" && dlg.oldCombo.length > 0
+                    text: qsTr("Old combination") + ":  " + dlg.oldCombo
+                    color: "#a9b1d6"
+                    font.family: "monospace"
+                }
+
+                Label {
+                    visible: dlg.mode === "rebind"
+                    text: dlg.kind === "lua" ? dlg.arg : (dlg.kind === "exec" ? dlg.arg : qsTr("Custom action"))
+                    color: "#565f89"
+                    font.family: "monospace"
+                    elide: Text.ElideMiddle
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+
+                TextField {
+                    id: descField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Description")
+                    selectByMouse: true
+                }
+
+                Label {
+                    text: qsTr("New combination")
+                    font.pixelSize: 12
+                    color: "#565f89"
+                }
+
+                Rectangle {
+                    id: recorder
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 46
+                    radius: Math.min(4, theme.radius)
+                    color: "#111118"
+                    border.color: recorder.activeFocus ? theme.accent : "#292e42"
+                    border.width: 2
+                    focus: true
+                    activeFocusOnTab: true
+
+                    property var heldMods: []
+                    property string heldKey: ""
+
+                    Label {
+                        anchors.centerIn: parent
+                        text: recorderCombo.length ? recorderCombo : qsTr("Click and press a combination")
+                        color: recorderCombo.length ? "#e0af68" : "#565f89"
+                        font.family: recorderCombo.length ? "monospace" : ""
+                    }
+
+                    MouseArea { anchors.fill: parent; onClicked: recorder.forceActiveFocus() }
+
+                    Keys.onPressed: function (event) {
+                        event.accepted = true
+                        const t = modToken(event.key)
+                        if (t) {
+                            if (recorder.heldMods.indexOf(t) < 0) recorder.heldMods.push(t)
+                        } else {
+                            const k = keyToken(event.key)
+                            if (k) recorder.heldKey = k
+                        }
+                        recorder.emitCombo()
+                    }
+                    Keys.onReleased: function (event) {
+                        event.accepted = true
+                        const t = modToken(event.key)
+                        if (t) {
+                            const i = recorder.heldMods.indexOf(t)
+                            if (i >= 0) recorder.heldMods.splice(i, 1)
+                        }
+                        recorder.emitCombo()
+                    }
+
+                    function emitCombo() {
+                        const order = ["SUPER", "SHIFT", "CTRL", "ALT"]
+                        const mods = recorder.heldMods.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b))
+                        let parts = mods.slice()
+                        if (recorder.heldKey) parts.push(recorder.heldKey)
+                        recorderCombo = parts.join(" + ")
+                        comboInput.text = recorderCombo
+                        updateConflict()
+                    }
+                }
+
+                TextField {
+                    id: comboInput
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Or type it manually: SUPER + SHIFT + K")
+                    selectByMouse: true
+                    onTextChanged: { if (text !== recorderCombo) { recorderCombo = ""; updateConflict() } }
+                }
+
+                Label {
+                    id: conflictLabel
+                    visible: false
+                    Layout.fillWidth: true
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                }
+
+                ColumnLayout {
+                    visible: dlg.mode === "add"
+                    spacing: 8
+                    Layout.fillWidth: true
+
+                    ComboBox {
+                        id: actionTypeBox
+                        Layout.fillWidth: true
+                        model: [ qsTr("Launch app"), qsTr("Run command"), qsTr("Open menu route"), qsTr("Toggle panel"), qsTr("Omarchy toggle") ]
+                        onActivated: dlg.actionType = ["launch", "cmd", "menu", "panel", "toggle"][currentIndex]
+                        Component.onCompleted: {
+                            const vals = ["launch", "cmd", "menu", "panel", "toggle"]
+                            currentIndex = Math.max(0, vals.indexOf(dlg.actionType))
+                        }
+                    }
+
+                    TextField {
+                        id: actionValueField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Value")
+                        text: dlg.actionValue
+                        selectByMouse: true
+                    }
+                }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    spacing: 8
+                    Button { text: qsTr("Cancel"); onClicked: dlgOverlay.close() }
+                    Button {
+                        text: qsTr("Save and apply")
+                        highlighted: true
+                        onClicked: saveDialog()
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- help overlay ----------------------------------------------------
+    Rectangle {
+        anchors.fill: parent
+        color: "#000000b0"
+        visible: helpVisible
+        z: 20
+        MouseArea { anchors.fill: parent; onClicked: win.helpVisible = false }
+
+        Rectangle {
+            width: 420
+            anchors.centerIn: parent
+            radius: theme.radius
+            color: "#1a1b26"
+            border.color: "#292e42"
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 20
+                spacing: 10
+
+                Label { text: qsTr("Shortcuts"); font.pixelSize: 17; font.bold: true }
+                GridLayout { columns: 2; columnSpacing: 16; rowSpacing: 6
+                    Label { text: "/" ; font.family: "monospace"; color: "#e0af68" }
+                    Label { text: qsTr("Focus search") }
+                    Label { text: "?" ; font.family: "monospace"; color: "#e0af68" }
+                    Label { text: qsTr("Show shortcuts") }
+                    Label { text: "Q" ; font.family: "monospace"; color: "#e0af68" }
+                    Label { text: qsTr("Quit") }
+                    Label { text: "Esc" ; font.family: "monospace"; color: "#e0af68" }
+                    Label { text: qsTr("Close dialog") }
+                }
+
+                Button {
+                    text: qsTr("Close")
+                    Layout.alignment: Qt.AlignRight
+                    onClicked: win.helpVisible = false
+                }
+            }
+        }
+    }
+
+    // ---- reset confirmation ---------------------------------------------
+    Popup {
+        id: resetConfirm
+        x: (win.width - width) / 2
+        y: (win.height - height) / 2
+        modal: true
+        padding: 20
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        ColumnLayout {
+            spacing: 12
+            Label {
+                text: qsTr("Remove every binding omakey added and restore the defaults?")
+                Layout.maximumWidth: 320
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button { text: qsTr("Cancel"); onClicked: resetConfirm.close() }
+                Button {
+                    text: qsTr("Reset all")
+                    highlighted: true
+                    onClicked: { resetConfirm.close(); backend.resetAll() }
+                }
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        refreshRows()
+        backend.reload()
+    }
+}
