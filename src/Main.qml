@@ -25,16 +25,22 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Quit]; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
     Shortcut { sequence: "/"; context: Qt.ApplicationShortcut; onActivated: searchField.forceActiveFocus() }
 
-    // The key names Qt reports for the modifier keys, and how they map to the
-    // SUPER/SHIFT/CTRL/ALT tokens Omarchy writes into bindings.lua.
-    function modToken(key) {
-        switch (key) {
-        case Qt.Key_Meta: return "SUPER"
-        case Qt.Key_Shift: return "SHIFT"
-        case Qt.Key_Control: return "CTRL"
-        case Qt.Key_Alt: return "ALT"
-        }
-        return ""
+    // Whether Qt reports this key as a modifier key. The compositor may deliver
+    // Super as Key_Super_L/Key_Super_R or Key_Meta, so all of them count.
+    function isModifier(key) {
+        return key === Qt.Key_Meta || key === Qt.Key_Super_L || key === Qt.Key_Super_R
+            || key === Qt.Key_Shift || key === Qt.Key_Control || key === Qt.Key_Alt
+    }
+
+    // The held modifiers as SUPER/SHIFT/CTRL/ALT tokens, read from the event's
+    // authoritative modifier mask rather than from guessing each key.
+    function modsFrom(mods) {
+        const m = []
+        if (mods & Qt.MetaModifier) m.push("SUPER")
+        if (mods & Qt.ShiftModifier) m.push("SHIFT")
+        if (mods & Qt.ControlModifier) m.push("CTRL")
+        if (mods & Qt.AltModifier) m.push("ALT")
+        return m
     }
 
     function keyToken(key) {
@@ -190,18 +196,22 @@ ApplicationWindow {
         }
     }
 
+    function hasKey(combo) {
+        const mods = ["SUPER", "SHIFT", "CTRL", "ALT", "CONTROL"]
+        const parts = String(combo || "").split(/[\s+]+/).filter(s => s && mods.indexOf(s.toUpperCase()) < 0)
+        return parts.length > 0
+    }
+
     function saveDialog() {
         const newCombo = (recorderCombo.length ? recorderCombo : comboInput.text.trim()).trim()
         const description = descField.text.trim()
 
-        if (!newCombo) {
+        if (!newCombo || !hasKey(newCombo)) {
             conflictLabel.text = qsTr("Enter a combination")
             conflictLabel.color = "#f7768e"
             conflictLabel.visible = true
             return
         }
-        if (dlg.mode === "rebind" && !newCombo) { dlgOverlay.close(); return }
-
         let entry = {}
         if (dlg.mode === "rebind") {
             entry = { type: "rebind", old_combo: dlg.oldCombo, new_combo: newCombo,
@@ -493,21 +503,16 @@ ApplicationWindow {
 
                     Keys.onPressed: function (event) {
                         event.accepted = true
-                        const t = modToken(event.key)
-                        if (t) {
-                            if (recorder.heldMods.indexOf(t) < 0) recorder.heldMods.push(t)
-                        } else {
-                            const k = keyToken(event.key)
-                            if (k) recorder.heldKey = k
-                        }
-                        recorder.emitCombo()
-                    }
-                    Keys.onReleased: function (event) {
-                        event.accepted = true
-                        const t = modToken(event.key)
-                        if (t) {
-                            const i = recorder.heldMods.indexOf(t)
-                            if (i >= 0) recorder.heldMods.splice(i, 1)
+                        const k = keyToken(event.key)
+                        if (k) {
+                            // A real key: lock the full chord from the current
+                            // modifier mask, which is authoritative and stays
+                            // put when the user releases the keys.
+                            recorder.heldKey = k
+                            recorder.heldMods = modsFrom(event.modifiers)
+                        } else if (isModifier(event.key)) {
+                            // Modifier alone: show the chord building up.
+                            recorder.heldMods = modsFrom(event.modifiers)
                         }
                         recorder.emitCombo()
                     }
