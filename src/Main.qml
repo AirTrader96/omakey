@@ -123,11 +123,13 @@ ApplicationWindow {
         dlg.kind = b.kind
         dlg.arg = b.arg
         dlg.description = b.description
-        dlg.newCombo = ""
-        comboInput.text = ""
+        // Start from the current combination so "Save" works without retyping,
+        // and the user only changes what they want.
+        dlg.newCombo = b.canon
+        recorderCombo = b.canon
+        comboInput.text = b.canon
         comboInput.enabled = true
         descField.text = b.description
-        recorderCombo = ""
         dialogTitle.text = qsTr("Rebind keybinding")
         dlgOverlay.open()
     }
@@ -183,7 +185,14 @@ ApplicationWindow {
 
     function updateConflict() {
         const c = recorderCombo.length ? recorderCombo : comboInput.text.trim()
-        if (!c) { conflictLabel.text = ""; return }
+        if (!c) { conflictLabel.text = ""; conflictLabel.visible = false; return }
+        if (!hasKey(c)) {
+            // Modifiers alone are not a complete combination.
+            conflictLabel.text = qsTr("Add a key")
+            conflictLabel.color = "#565f89"
+            conflictLabel.visible = true
+            return
+        }
         const hit = backend.conflictFor(c, dlg.mode === "rebind" ? dlg.oldCombo : "")
         if (hit) {
             conflictLabel.text = qsTr("Conflict: %1").arg(hit)

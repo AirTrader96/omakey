@@ -42,7 +42,31 @@ Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject 
         onMenuFinished();
     });
 
+    // Auto-refresh the list when the config changes underneath us — another
+    // tool writes bindings.lua, a package adds a binding, or the user edits by
+    // hand. The debounce coalesces bursts (a save writes several files) and
+    // re-arms if a change lands while a reload is already running.
+    m_reloadDebounce.setSingleShot(true);
+    m_reloadDebounce.setInterval(500);
+    connect(&m_reloadDebounce, &QTimer::timeout, this, &Backend::reload);
+
+    const QString configDir = QFileInfo(m_bindingsFile).absolutePath();
+    if (QFileInfo::exists(configDir))
+        m_configWatcher.addPath(configDir);
+    if (QFileInfo::exists(m_bindingsFile))
+        m_configWatcher.addPath(m_bindingsFile);
+    connect(&m_configWatcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
+        scheduleReload();
+    });
+    connect(&m_configWatcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &) {
+        scheduleReload();
+    });
+
     loadState();
+}
+
+void Backend::scheduleReload() {
+    m_reloadDebounce.start();
 }
 
 void Backend::onMenuFinished() {
@@ -84,8 +108,12 @@ void Backend::setBusy(bool b) {
 }
 
 void Backend::reload() {
-    if (m_busy)
+    if (m_busy) {
+        // A reload is in flight; retry shortly so a change that arrived during
+        // it is not lost.
+        m_reloadDebounce.start();
         return;
+    }
     setBusy(true);
     setStatus(tr("Loading…"));
     m_menuOutput.clear();
@@ -514,7 +542,7 @@ void Backend::commit() {
     emit overridesChanged();
     setBusy(false);
     if (ok)
-        reload();
+        scheduleReload();
 }
 
 void Backend::saveOverride(const QVariantMap &entry, int index) {

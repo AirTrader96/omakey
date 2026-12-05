@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QFileSystemWatcher>
 #include <QObject>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -58,6 +59,7 @@ signals:
 private:
     void loadState();
     void onMenuFinished();
+    void scheduleReload();
     void writeStateJson();
     bool writeBlockAndReload(QString *error);
     void commit();
@@ -76,4 +78,6 @@ private:
 
     QProcess m_menuProcess;
     QTimer m_menuTimeout;
+    QFileSystemWatcher m_configWatcher;
+    QTimer m_reloadDebounce;
 };
