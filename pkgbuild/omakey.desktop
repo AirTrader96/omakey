@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=omakey
-Name[ru]=omakey
+Name=Omakey
+Name[ru]=Omakey
 Comment=Rebind Omarchy keybindings without conflicts
 Comment[ru]=Переназначение горячих клавиш Omarchy без конфликтов
 Exec=omakey

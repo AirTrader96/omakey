@@ -10,7 +10,7 @@ ApplicationWindow {
     minimumWidth: 680
     minimumHeight: 480
     visible: true
-    title: "omakey"
+    title: "Omakey"
     color: "#0e0e10"
 
     Material.theme: Material.Dark
@@ -245,7 +245,7 @@ ApplicationWindow {
             RowLayout {
                 spacing: 12
                 Label {
-                    text: "omakey"
+                    text: "Omakey"
                     font.pixelSize: 22
                     font.bold: true
                     color: theme.accent
@@ -285,12 +285,11 @@ ApplicationWindow {
                     onClicked: { activeTab = "changes"; refreshRows() }
                 }
                 Item { Layout.fillWidth: true }
-                Button {
+                PrimaryButton {
                     text: qsTr("New binding")
-                    highlighted: true
                     onClicked: openAdd()
                 }
-                Button {
+                SecondaryButton {
                     text: qsTr("Reset all")
                     onClicked: resetConfirm.open()
                 }
@@ -371,13 +370,12 @@ ApplicationWindow {
                         RowLayout {
                             spacing: 6
                             visible: activeTab === "all"
-                            Button {
+                            PrimaryButton {
                                 text: qsTr("Rebind")
                                 visible: modelData.rebindable
-                                highlighted: true
                                 onClicked: openRebind(modelData)
                             }
-                            Button {
+                            SecondaryButton {
                                 text: qsTr("Unbind")
                                 visible: !modelData.system && !modelData.rebindable
                                 onClicked: backend.saveOverride({ type: "unbind", old_combo: modelData.canon }, -1)
@@ -387,11 +385,11 @@ ApplicationWindow {
                         RowLayout {
                             spacing: 6
                             visible: activeTab === "changes"
-                            Button {
+                            SecondaryButton {
                                 text: qsTr("Edit")
                                 onClicked: openEdit(modelData.override, modelData.index)
                             }
-                            Button {
+                            SecondaryButton {
                                 text: qsTr("Delete")
                                 onClicked: backend.removeOverride(modelData.index)
                             }
@@ -429,14 +427,15 @@ ApplicationWindow {
 
         Rectangle {
             width: 520
-            height: implicitHeight
             anchors.centerIn: parent
             radius: theme.radius
             color: "#1a1b26"
             border.color: "#292e42"
             border.width: 1
+            height: dlgColumn.implicitHeight + 40
 
             ColumnLayout {
+                id: dlgColumn
                 anchors.fill: parent
                 anchors.margins: 20
                 spacing: 12
@@ -572,10 +571,9 @@ ApplicationWindow {
                 RowLayout {
                     Layout.alignment: Qt.AlignRight
                     spacing: 8
-                    Button { text: qsTr("Cancel"); onClicked: dlgOverlay.close() }
-                    Button {
+                    SecondaryButton { text: qsTr("Cancel"); onClicked: dlgOverlay.close() }
+                    PrimaryButton {
                         text: qsTr("Save and apply")
-                        highlighted: true
                         onClicked: saveDialog()
                     }
                 }
@@ -597,8 +595,10 @@ ApplicationWindow {
             radius: theme.radius
             color: "#1a1b26"
             border.color: "#292e42"
+            height: helpColumn.implicitHeight + 40
 
             ColumnLayout {
+                id: helpColumn
                 anchors.fill: parent
                 anchors.margins: 20
                 spacing: 10
@@ -615,7 +615,7 @@ ApplicationWindow {
                     Label { text: qsTr("Close dialog") }
                 }
 
-                Button {
+                SecondaryButton {
                     text: qsTr("Close")
                     Layout.alignment: Qt.AlignRight
                     onClicked: win.helpVisible = false
@@ -642,10 +642,9 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                Button { text: qsTr("Cancel"); onClicked: resetConfirm.close() }
-                Button {
+                SecondaryButton { text: qsTr("Cancel"); onClicked: resetConfirm.close() }
+                PrimaryButton {
                     text: qsTr("Reset all")
-                    highlighted: true
                     onClicked: { resetConfirm.close(); backend.resetAll() }
                 }
             }
