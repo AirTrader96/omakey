@@ -22,7 +22,7 @@ ApplicationWindow {
     property bool helpVisible: false
 
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: StandardKey.Quit; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
+    Shortcut { sequences: [StandardKey.Quit]; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
     Shortcut { sequence: "/"; context: Qt.ApplicationShortcut; onActivated: searchField.forceActiveFocus() }
 
     // The key names Qt reports for the modifier keys, and how they map to the
