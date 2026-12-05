@@ -43,6 +43,18 @@ ApplicationWindow {
         return m
     }
 
+    // The modifier token a modifier KEY stands for. The compositor may report
+    // Super as Key_Meta, Key_Super_L or Key_Super_R, so all of them map here.
+    function modifierName(key) {
+        switch (key) {
+        case Qt.Key_Meta: case Qt.Key_Super_L: case Qt.Key_Super_R: return "SUPER"
+        case Qt.Key_Shift: return "SHIFT"
+        case Qt.Key_Control: return "CTRL"
+        case Qt.Key_Alt: return "ALT"
+        }
+        return ""
+    }
+
     function keyToken(key) {
         if (key >= Qt.Key_A && key <= Qt.Key_Z) return String.fromCharCode(65 + (key - Qt.Key_A))
         if (key >= Qt.Key_0 && key <= Qt.Key_9) return String(key - Qt.Key_0)
@@ -499,6 +511,7 @@ ApplicationWindow {
 
                     property var heldMods: []
                     property string heldKey: ""
+                    property bool locked: false
 
                     Label {
                         anchors.centerIn: parent
@@ -513,16 +526,41 @@ ApplicationWindow {
                         event.accepted = true
                         const k = keyToken(event.key)
                         if (k) {
-                            // A real key: lock the full chord from the current
-                            // modifier mask, which is authoritative and stays
-                            // put when the user releases the keys.
+                            // A real key completes the chord: lock it from the
+                            // authoritative modifier mask and keep it after the
+                            // user lets go of the keys.
                             recorder.heldKey = k
                             recorder.heldMods = modsFrom(event.modifiers)
-                        } else if (isModifier(event.key)) {
-                            // Modifier alone: show the chord building up.
-                            recorder.heldMods = modsFrom(event.modifiers)
+                            recorder.locked = true
+                        } else {
+                            // A modifier alone accumulates, so SUPER + SHIFT +
+                            // CTRL + ALT + K all register.
+                            const m = modifierName(event.key)
+                            if (m) {
+                                if (recorder.locked) {
+                                    // Starting a fresh chord after a completed one.
+                                    recorder.locked = false
+                                    recorder.heldKey = ""
+                                    recorder.heldMods = []
+                                }
+                                if (recorder.heldMods.indexOf(m) < 0)
+                                    recorder.heldMods.push(m)
+                            }
                         }
                         recorder.emitCombo()
+                    }
+
+                    Keys.onReleased: function (event) {
+                        event.accepted = true
+                        if (recorder.locked)
+                            return
+                        const m = modifierName(event.key)
+                        if (m) {
+                            const i = recorder.heldMods.indexOf(m)
+                            if (i >= 0)
+                                recorder.heldMods.splice(i, 1)
+                            recorder.emitCombo()
+                        }
                     }
 
                     function emitCombo() {
