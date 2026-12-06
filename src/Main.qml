@@ -360,16 +360,18 @@ ApplicationWindow {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 14
+                        anchors.leftMargin: 22
                         anchors.rightMargin: 14
-                        spacing: 12
+                        spacing: 14
 
                         Rectangle {
-                            Layout.preferredWidth: 150
                             Layout.preferredHeight: 28
+                            Layout.preferredWidth: comboLabel.implicitWidth + 24
+                            Layout.minimumWidth: 90
                             radius: Math.min(4, theme.radius)
                             color: "#24283b"
                             Label {
+                                id: comboLabel
                                 anchors.centerIn: parent
                                 text: activeTab === "all" ? modelData.combo : overrideSummary(modelData.override)
                                 color: "#e0af68"
