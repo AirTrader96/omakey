@@ -122,7 +122,7 @@ ApplicationWindow {
     }
 
     function selectApp(a) {
-        dlgActionValue = a.id
+        dlgActionValue = a.desktop
         resolveAppSelection(a.id)
         appMatches = []
     }
@@ -134,7 +134,7 @@ ApplicationWindow {
             const a = backend.apps[i]
             const hay = (a.name + " " + a.id).toLowerCase()
             if (hay.indexOf(q) >= 0) {
-                arr.push({ id: a.id, name: a.name, boundCombo: backend.comboForApp(a.id) })
+                arr.push({ id: a.id, name: a.name, desktop: a.desktop, boundCombo: backend.comboForApp(a.desktop) })
                 if (q.length > 0 && arr.length >= 30) break
             }
         }

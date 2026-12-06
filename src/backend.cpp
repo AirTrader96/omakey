@@ -161,13 +161,12 @@ void Backend::loadApps() {
             const QString id = fi.completeBaseName();
             if (seen.contains(id))
                 continue;
-            seen.append(id);
 
             QFile f(fi.absoluteFilePath());
             if (!f.open(QIODevice::ReadOnly))
                 continue;
             const QStringList lines = QString::fromUtf8(f.readAll()).split('\n');
-            QString name, fallbackName, icon;
+            QString name, fallbackName, icon, exec;
             bool hidden = false;
             const QString localizedKey = "Name[" + lang + "]=";
             for (QString line : lines) {
@@ -182,19 +181,24 @@ void Backend::loadApps() {
                     name = line.mid(localizedKey.size());
                 else if (line.startsWith("Icon="))
                     icon = line.mid(5);
+                else if (line.startsWith("Exec=") && exec.isEmpty())
+                    exec = line.mid(5).section(' ', 0, 0);
             }
             if (hidden)
                 continue;
             if (name.isEmpty())
                 name = fallbackName;
-            if (name.isEmpty())
+            if (name.isEmpty() || exec.isEmpty())
                 continue;
 
             QVariantMap m;
             m.insert("id", id);
             m.insert("name", name);
+            m.insert("exec", exec);
+            m.insert("desktop", fi.absoluteFilePath());
             m.insert("icon", resolveIconPath(icon));
             m_apps.append(m);
+            seen.append(id);
         }
     }
     std::sort(m_apps.begin(), m_apps.end(), [](const QVariant &a, const QVariant &b) {
@@ -804,23 +808,25 @@ QString Backend::comboForApp(const QString &appId) const {
     // Live bindings (from Omarchy defaults + current profile).
     for (const QVariant &v : m_bindings) {
         const QVariantMap b = v.toMap();
-        if (b.value("arg").toString().contains(appId, Qt::CaseInsensitive))
+        const QString arg = b.value("arg").toString();
+        if (arg.contains(appId, Qt::CaseInsensitive))
             return b.value("combo").toString();
     }
-    // Current session overrides.
-    for (const QVariant &v : m_overrides) {
-        const QVariantMap o = v.toMap();
+    // Current session overrides and stored profile overrides.
+    auto checkOverride = [&](const QVariantMap &o) -> QString {
         if (o.value("action_type").toString() == "launch" &&
             o.value("action_value").toString().compare(appId, Qt::CaseInsensitive) == 0)
             return o.value("new_combo").toString();
+        return {};
+    };
+    for (const QVariant &v : m_overrides) {
+        const QString c = checkOverride(v.toMap());
+        if (!c.isEmpty()) return c;
     }
-    // Stored profile overrides (all profiles, not just the active one).
     for (const QVariant &pv : m_profiles) {
         for (const QVariant &v : pv.toMap().value("overrides").toList()) {
-            const QVariantMap o = v.toMap();
-            if (o.value("action_type").toString() == "launch" &&
-                o.value("action_value").toString().compare(appId, Qt::CaseInsensitive) == 0)
-                return o.value("new_combo").toString();
+            const QString c = checkOverride(v.toMap());
+            if (!c.isEmpty()) return c;
         }
     }
     return {};
