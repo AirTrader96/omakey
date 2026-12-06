@@ -232,6 +232,19 @@ ApplicationWindow {
             recorderCombo = o.new_combo
             comboInput.enabled = true
             dialogTitle.text = qsTr("New binding")
+        } else if (o.type === "unbind") {
+            dlgMode = "rebind"
+            dlgEditIndex = idx
+            dlgOldCombo = o.old_combo
+            dlgKind = o.kind || ""
+            dlgArg = o.arg || ""
+            dlgDescription = o.description || ""
+            dlgNewCombo = ""
+            comboInput.text = ""
+            descField.text = o.description || ""
+            recorderCombo = ""
+            comboInput.enabled = true
+            dialogTitle.text = qsTr("Rebind keybinding")
         }
         dlgOverlay.open()
     }
