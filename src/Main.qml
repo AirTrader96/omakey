@@ -277,21 +277,18 @@ ApplicationWindow {
         // Don't let the user save a combination that is already bound — even in
         // another profile — because updateConflict only updates the label.
         const conflictHit = backend.conflictFor(newCombo, dlgMode === "rebind" ? dlgOldCombo : "")
-        // DEBUG: show what the conflict detection returns
-        conflictDebug1.text = "conflictFor: " + (conflictHit || "(none)")
-        conflictDebug1.visible = true
         if (conflictHit) {
             const info = backend.conflictInfo(newCombo)
-            conflictDebug2.text = "conflictInfo: " + (info ? JSON.stringify(info) : "null")
-            conflictDebug2.visible = true
+            let dbg = "conflictFor: " + conflictHit + "\n"
+            dbg += "conflictInfo: " + JSON.stringify(info) + "\n"
             if (info && info.old_combo) {
                 backend.saveOverride({ type: "unbind", old_combo: info.old_combo }, -1)
-                conflictDebug3.text = "SAVED unbind: " + info.old_combo
-                conflictDebug3.visible = true
+                dbg += "SAVED unbind: " + info.old_combo
             } else {
-                conflictDebug3.text = "SKIP: no old_combo in info"
-                conflictDebug3.visible = true
+                dbg += "SKIP: old_combo missing"
             }
+            debugArea.text = dbg
+            debugArea.visible = true
         }
         let entry = {}
         if (dlgMode === "rebind") {
@@ -313,7 +310,7 @@ ApplicationWindow {
         }
         backend.saveOverride(entry, dlgEditIndex)
         // Keep dialog open if debug info is visible (conflict path), otherwise close.
-        if (!conflictDebug3.visible)
+        if (!debugArea.visible)
             dlgOverlay.close()
     }
 
@@ -696,9 +693,18 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
-                Label { id: conflictDebug1; visible: false; font.pixelSize: 10; color: "#f7768e"; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                Label { id: conflictDebug2; visible: false; font.pixelSize: 10; color: "#e0af68"; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                Label { id: conflictDebug3; visible: false; font.pixelSize: 10; color: "#9ece6a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                }
+
+                TextArea {
+                    id: debugArea
+                    visible: false
+                    readOnly: true
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 120
+                    font.family: "monospace"
+                    font.pixelSize: 11
+                    color: "#e0af68"
+                    background: Rectangle { color: "#0a0a10"; radius: 4 }
                 }
                 ColumnLayout {
                     visible: dlgMode === "add"
