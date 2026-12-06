@@ -419,7 +419,7 @@ void Backend::loadProfile(const QString &name) {
                 m_activeProfile = name;
                 writeProfiles();
                 emit profilesChanged();
-                notify("Omakey", tr("Profile switched: %1").arg(name));
+                notify("Omakey", tr("Selected profile: %1").arg(name));
                 scheduleReload();
             } else {
                 setStatus(tr("Error: %1").arg(error));
