@@ -438,6 +438,28 @@ void Backend::deleteProfile(const QString &name) {
     }
 }
 
+void Backend::moveProfileUp(const QString &name) {
+    for (int i = 1; i < m_profiles.size(); ++i) {
+        if (m_profiles[i].toMap().value("name").toString() == name) {
+            m_profiles.swapItemsAt(i, i - 1);
+            writeProfiles();
+            emit profilesChanged();
+            return;
+        }
+    }
+}
+
+void Backend::moveProfileDown(const QString &name) {
+    for (int i = 0; i < m_profiles.size() - 1; ++i) {
+        if (m_profiles[i].toMap().value("name").toString() == name) {
+            m_profiles.swapItemsAt(i, i + 1);
+            writeProfiles();
+            emit profilesChanged();
+            return;
+        }
+    }
+}
+
 // Keep the active profile's stored overrides in sync with the live m_overrides
 // after the user rebinds, adds, removes, or resets a binding. Without this, a
 // change made while a profile is active is not persisted into that profile, so
@@ -794,9 +816,42 @@ bool Backend::writeBlockAndReload(QString *error) {
         content.clear();
     }
 
-    const QString block = generateBlock(m_overrides);
+    QString block = generateBlock(m_overrides);
     const QString startMarker = "-- omakey:begin";
     const QString endMarker = "-- omakey:end";
+    // Append every cycle-profile bind from every profile so the binding that
+    // switches profiles is always active, regardless of which profile is current.
+    const int endIdx = block.lastIndexOf(endMarker);
+    if (endIdx >= 0) {
+        QStringList extra;
+        QStringList seen;
+        for (const QVariant &pv : m_profiles) {
+            for (const QVariant &v : pv.toMap().value("overrides").toList()) {
+                const QVariantMap o = v.toMap();
+                if (o.value("action_type").toString() != "cycle-profile")
+                    continue;
+                const QString newCombo = o.value("new_combo").toString().trimmed();
+                if (newCombo.isEmpty())
+                    continue;
+                const QString comboXkb = comboToXkb(newCombo);
+                if (seen.contains(comboXkb))
+                    continue;
+                const QString desc = o.value("description").toString().trimmed();
+                const QString descStr = desc.isEmpty() ? "nil" : "\"" + luaString(desc) + "\"";
+                extra << "o.bind(\"" + comboXkb + "\", " + descStr + ", \"omakey --cycle-profile\")";
+                seen.append(comboXkb);
+            }
+        }
+        if (!extra.isEmpty()) {
+            QString profileBlock = block.left(endIdx);
+            for (const QString &e : extra)
+                profileBlock += e + '\n';
+            profileBlock += endMarker;
+            if (!profileBlock.endsWith('\n'))
+                profileBlock += '\n';
+            block = profileBlock;
+        }
+    }
     const int si = content.indexOf(startMarker);
     const int ei = content.indexOf(endMarker);
 

@@ -46,6 +46,8 @@ public:
     Q_INVOKABLE void saveProfile(const QString &name);
     Q_INVOKABLE void loadProfile(const QString &name);
     Q_INVOKABLE void deleteProfile(const QString &name);
+    Q_INVOKABLE void moveProfileUp(const QString &name);
+    Q_INVOKABLE void moveProfileDown(const QString &name);
     Q_INVOKABLE void cycleProfile();
     Q_INVOKABLE void ensureDefaultProfile();
     Q_INVOKABLE void startRecording();

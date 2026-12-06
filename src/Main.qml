@@ -909,6 +909,45 @@ ApplicationWindow {
                             Layout.preferredWidth: 72
                             horizontalAlignment: Text.AlignRight
                         }
+                        // Up / Down reorder buttons
+                        Item {
+                            implicitWidth: 22; implicitHeight: 22
+                            visible: modelData.name !== "Default"
+                            opacity: upMouse.containsMouse ? 1.0 : 0.4
+                            Label {
+                                anchors.centerIn: parent
+                                text: "▲"; color: "#7a7f95"; font.pixelSize: 12
+                            }
+                            ToolTip.visible: upMouse.containsMouse
+                            ToolTip.text: qsTr("Move up")
+                            ToolTip.delay: 200
+                            MouseArea {
+                                id: upMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.moveProfileUp(modelData.name)
+                            }
+                        }
+                        Item {
+                            implicitWidth: 22; implicitHeight: 22
+                            visible: modelData.name !== "Default"
+                            opacity: downMouse.containsMouse ? 1.0 : 0.4
+                            Label {
+                                anchors.centerIn: parent
+                                text: "▼"; color: "#7a7f95"; font.pixelSize: 12
+                            }
+                            ToolTip.visible: downMouse.containsMouse
+                            ToolTip.text: qsTr("Move down")
+                            ToolTip.delay: 200
+                            MouseArea {
+                                id: downMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.moveProfileDown(modelData.name)
+                            }
+                        }
                         Item {
                             implicitWidth: 32
                             implicitHeight: 32
