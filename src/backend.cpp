@@ -1140,11 +1140,14 @@ void Backend::saveOverride(const QVariantMap &entry, int index) {
 // Save an unbind + a new/rebind entry atomically in a single commit, avoiding
 // a double-write that could roll back the unbind on validation failure.
 void Backend::saveOverridePair(const QVariantMap &unbind, const QVariantMap &entry, int index) {
-    QVariantList list = reconcileOverrides(m_overrides, unbind);
+    QVariantList list = m_overrides;
     if (index >= 0 && index < list.size())
         list[index] = entry;
     else
         list = reconcileOverrides(list, entry);
+    // Append the unbind manually — reconcileOverrides for rebind would drop
+    // it if the new_combo matches the unbound combo.
+    list.append(unbind);
     m_overrides = list;
     commit();
 }
