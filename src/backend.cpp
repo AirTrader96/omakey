@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -42,25 +43,52 @@ static QString desktopLanguage() {
     return "en";
 }
 
-// Resolve an icon theme name to an actual file, so QML can show it.
+// Resolve an icon theme name (or absolute path) to an actual file, so QML can
+// show it. Searches the active icon theme plus common fallbacks across all the
+// usual categories, so a desktop entry's Icon= resolves to a real file even for
+// non-hicolor themes (Yaru, Adwaita, Papirus, …) and for icons installed later.
 static QString resolveIconPath(const QString &name) {
     if (name.isEmpty())
         return QString();
     if (name.startsWith('/'))
         return name;
+
     const QStringList exts{"svg", "png", "xpm"};
     const QStringList sizes{"scalable", "256x256", "128x128", "96x96", "64x64", "48x48",
-                            "32x32", "24x24", "22x22", "16x16"};
-    const QStringList roots{QDir::homePath() + "/.local/share/icons/hicolor", "/usr/share/icons/hicolor"};
+                            "48x48@2x", "32x32", "24x24", "22x22", "16x16"};
+    const QStringList cats{"apps", "actions", "places", "categories", "devices",
+                           "mimetypes", "emblems", "status", "legacy", "panel"};
+
+    // Active theme first, then common fallbacks (order matters: first hit wins).
+    QStringList roots;
+    const QString theme = QIcon::themeName();
+    const QStringList searchPaths = QIcon::themeSearchPaths();
+    if (!theme.isEmpty()) {
+        for (const QString &sp : searchPaths)
+            roots << sp + "/" + theme;
+        // Icon themes often inherit from a parent of the same family.
+        if (theme.contains('-'))
+            roots << "/usr/share/icons/" + theme.section('-', 0, 0);
+    }
+    roots << "/usr/share/icons/hicolor"
+          << QDir::homePath() + "/.local/share/icons/hicolor"
+          << "/usr/share/icons/Adwaita"
+          << "/usr/share/icons/Yaru"
+          << "/usr/share/icons/Papirus"
+          << "/usr/share/pixmaps";
+
     for (const QString &root : roots) {
         for (const QString &size : sizes) {
-            for (const QString &ext : exts) {
-                const QString p = root + "/" + size + "/apps/" + name + "." + ext;
-                if (QFileInfo::exists(p))
-                    return p;
+            for (const QString &cat : cats) {
+                for (const QString &ext : exts) {
+                    const QString p = root + "/" + size + "/" + cat + "/" + name + "." + ext;
+                    if (QFileInfo::exists(p))
+                        return p;
+                }
             }
         }
     }
+    // Flat pixmaps / legacy layout as a last resort.
     for (const QString &ext : exts) {
         const QString p = "/usr/share/pixmaps/" + name + "." + ext;
         if (QFileInfo::exists(p))

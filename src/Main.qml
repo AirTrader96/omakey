@@ -497,7 +497,7 @@ ApplicationWindow {
         function open() { visible = true; recorder.forceActiveFocus() }
         function close() { visible = false; backend.stopRecording() }
 
-        MouseArea { anchors.fill: parent; onClicked: dlgOverlay.close() }
+        MouseArea { anchors.fill: parent }  // blocks clicks to the underlying UI only
 
         Rectangle {
             width: 520
