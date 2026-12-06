@@ -111,19 +111,13 @@ ApplicationWindow {
     property var appMatches: []
     property string selectedAppId: ""
     property string selectedAppName: ""
-    property string selectedAppIcon: ""
 
     function resolveAppSelection(id) {
         selectedAppId = id
         selectedAppName = id
-        selectedAppIcon = ""
         for (let i = 0; i < backend.apps.length; i++) {
             const a = backend.apps[i]
-            if (a.id === id) {
-                selectedAppName = a.name
-                selectedAppIcon = a.icon
-                break
-            }
+            if (a.id === id) { selectedAppName = a.name; break }
         }
     }
 
@@ -685,39 +679,18 @@ ApplicationWindow {
                         Rectangle {
                             visible: selectedAppId.length > 0
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 46
+                            Layout.preferredHeight: 36
                             radius: Math.min(4, theme.radius)
                             color: "#24283b"
                             border.color: "#292e42"
                             border.width: 1
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 10
-                                spacing: 10
-                                Image {
-                                    source: selectedAppIcon.length ? "file://" + selectedAppIcon : "qrc:/icons/app-generic.svg"
-                                    width: 26
-                                    height: 26
-                                    fillMode: Image.PreserveAspectFit
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 0
-                                    Label {
-                                        text: selectedAppName
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                        color: "#c0caf5"
-                                        font.pixelSize: 14
-                                    }
-                                    Label {
-                                        text: selectedAppId
-                                        color: "#565f89"
-                                        font.family: "monospace"
-                                        font.pixelSize: 11
-                                    }
-                                }
+                            Label {
+                                anchors.centerIn: parent
+                                text: selectedAppName
+                                elide: Text.ElideRight
+                                width: parent.width - 20
+                                color: "#c0caf5"
+                                font.pixelSize: 14
                             }
                         }
 
@@ -752,26 +725,11 @@ ApplicationWindow {
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 10
                                     spacing: 8
-                                    Image {
-                                        source: modelData.icon.length ? "file://" + modelData.icon : "qrc:/icons/app-generic.svg"
-                                        width: 22
-                                        height: 22
-                                        fillMode: Image.PreserveAspectFit
-                                    }
                                     Label {
                                         text: modelData.name
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
-                                        Layout.minimumWidth: 60
                                         color: "#c0caf5"
-                                    }
-                                    Label {
-                                        text: modelData.id
-                                        elide: Text.ElideMiddle
-                                        Layout.maximumWidth: 120
-                                        color: "#565f89"
-                                        font.family: "monospace"
-                                        font.pixelSize: 11
                                     }
                                 }
                                 MouseArea {
@@ -789,7 +747,7 @@ ApplicationWindow {
                         id: actionValueField
                         visible: dlgActionType !== "launch" && dlgActionType !== "cycle-profile"
                         Layout.fillWidth: true
-                        placeholderText: qsTr("Value")
+                        placeholderText: qsTr("e.g. systemctl suspend")
                         selectByMouse: true
                         onTextChanged: dlgActionValue = text
                     }
