@@ -311,8 +311,10 @@ ApplicationWindow {
             entry = { type: "add", new_combo: newCombo, description: description,
                       action_type: dlgActionType, action_value: value }
         }
-        dlgOverlay.close()
         backend.saveOverride(entry, dlgEditIndex)
+        // Keep dialog open if debug info is visible (conflict path), otherwise close.
+        if (!conflictDebug3.visible)
+            dlgOverlay.close()
     }
 
     // ---- window body -----------------------------------------------------
