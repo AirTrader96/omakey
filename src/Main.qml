@@ -313,8 +313,8 @@ ApplicationWindow {
             reassignKind = (info && info.kind) ? info.kind : ""
             reassignArg = (info && info.arg) ? info.arg : ""
             // Move focus to the reassign field so key presses go there.
-            recorder.forceActiveFocus() // blur → stopRecording
-            reassignComboField.forceActiveFocus()
+            recorder.forceActiveFocus()
+            reassignRecorder.forceActiveFocus()
             return
         }
         let entry = {}
@@ -775,16 +775,28 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
                     }
-                    TextField {
-                        id: reassignComboField
+                    Rectangle {
+                        id: reassignRecorder
                         Layout.fillWidth: true
-                        placeholderText: qsTr("New combination — click here and press keys")
-                        selectByMouse: true
+                        Layout.preferredHeight: 42
+                        radius: Math.min(4, theme.radius)
+                        color: "#111118"
+                        border.color: reassignRecorder.activeFocus ? theme.accent : "#292e42"
+                        border.width: 2
+                        focus: true
                         activeFocusOnTab: true
-                        onTextChanged: updateReassignConflict()
 
-                        // Let the user record a combination by pressing keys here too.
+                        Label {
+                            anchors.centerIn: parent
+                            text: reassignComboField.text.length ? reassignComboField.text : qsTr("Click and press keys to record")
+                            color: reassignComboField.text.length ? "#e0af68" : "#565f89"
+                            font.family: reassignComboField.text.length ? "monospace" : ""
+                        }
+
+                        MouseArea { anchors.fill: parent; onClicked: reassignRecorder.forceActiveFocus() }
+
                         Keys.onPressed: function (event) {
+                            event.accepted = true
                             let parts = []
                             const mods = event.modifiers
                             if (mods & Qt.MetaModifier) parts.push("SUPER")
@@ -797,12 +809,16 @@ ApplicationWindow {
                                 const order = ["SUPER", "SHIFT", "CTRL", "ALT"]
                                 const modParts = parts.filter(p => order.indexOf(p) >= 0).sort((a,b) => order.indexOf(a)-order.indexOf(b))
                                 const keyPart = parts.find(p => order.indexOf(p) < 0)
-                                const combo = modParts.join(" + ") + (keyPart ? " + " + keyPart : "")
-                                text = combo
+                                reassignComboField.text = modParts.join(" + ") + (keyPart ? " + " + keyPart : "")
                                 updateReassignConflict()
                             }
-                            event.accepted = true
                         }
+                    }
+                    TextField {
+                        id: reassignComboField
+                        visible: false
+                        Layout.fillWidth: true
+                        onTextChanged: updateReassignConflict()
                     }
                     Label {
                         id: reassignConflictLabel
