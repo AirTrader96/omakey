@@ -61,6 +61,8 @@
   "e.g. systemctl suspend": "например systemctl suspend",
   "Profile %1": "Профиль «%1»",
   "Instructions": "Инструкция",
+  "Move up": "Вверх",
+  "Move down": "Вниз",
   "HOW TO USE OMAKEY": "КАК ПОЛЬЗОВАТЬСЯ OMAKEY",
   "Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. Click the pencil to rebind or Unbind to remove. Changed bindings appear under My changes.": "Все активные бинды — стандартные Omarchy плюс ваши изменения. Используйте поиск для фильтрации. Карандаш — переназначить, «Снять» — удалить. Изменённые бинды попадают во вкладку «Мои изменения».",
   "Rebinding a key": "Переназначение клавиши",
