@@ -172,6 +172,9 @@ void Backend::loadApps() {
             const QString localizedKey = "Name[" + lang + "]=";
             for (QString line : lines) {
                 line = line.trimmed();
+                // Action sections define extra menu items, not the app itself.
+                if (line.startsWith('[') && line != "[Desktop Entry]")
+                    break;
                 if (line.startsWith("NoDisplay=true") || line.startsWith("Hidden=true")) { hidden = true; break; }
                 if (line.startsWith("Name="))
                     fallbackName = line.mid(5);
