@@ -49,6 +49,7 @@ public:
     static QVariantList parseRecords(const QString &text);
     static QString generateBlock(const QVariantList &overrides);
     static QString conflictIn(const QVariantList &bindings, const QString &canon);
+    static QVariantList reconcileOverrides(const QVariantList &overrides, const QVariantMap &entry);
 
 signals:
     void bindingsChanged();

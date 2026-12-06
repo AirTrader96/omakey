@@ -145,6 +145,53 @@ private slots:
         QVERIFY(Backend::conflictIn(bindings, "SUPER + SHIFT + F").isEmpty());
     }
 
+    void reconcileRebindChainsToOneEntry()
+    {
+        auto rebind = [](const QString &oldCombo, const QString &newCombo) {
+            QVariantMap e;
+            e.insert("type", "rebind");
+            e.insert("old_combo", oldCombo);
+            e.insert("new_combo", newCombo);
+            e.insert("description", "Full screen");
+            e.insert("kind", "lua");
+            e.insert("arg", "hl.dsp.window.fullscreen({ mode = \"fullscreen\" })");
+            return e;
+        };
+
+        QVariantList list;
+        list = Backend::reconcileOverrides(list, rebind("SUPER + F", "SUPER + SHIFT + F"));
+        QCOMPARE(list.size(), 1);
+        list = Backend::reconcileOverrides(list, rebind("SUPER + SHIFT + F", "SUPER + CTRL + F"));
+        QCOMPARE(list.size(), 1); // re-rebind updates, never stacks
+        QCOMPARE(list[0].toMap().value("old_combo").toString(), QString("SUPER + F"));
+        QCOMPARE(list[0].toMap().value("new_combo").toString(), QString("SUPER + CTRL + F"));
+
+        // Reverting to the original combo drops the entry entirely.
+        list = Backend::reconcileOverrides(list, rebind("SUPER + CTRL + F", "SUPER + F"));
+        QCOMPARE(list.size(), 0);
+    }
+
+    void reconcileUnbindDropsMatchingRebind()
+    {
+        QVariantMap r;
+        r.insert("type", "rebind");
+        r.insert("old_combo", "SUPER + F");
+        r.insert("new_combo", "SUPER + SHIFT + F");
+        r.insert("description", "Full screen");
+        r.insert("kind", "lua");
+        r.insert("arg", "hl.dsp.x()");
+
+        QVariantList list = Backend::reconcileOverrides({}, r);
+        QCOMPARE(list.size(), 1);
+
+        QVariantMap u;
+        u.insert("type", "unbind");
+        u.insert("old_combo", "SUPER + SHIFT + F");
+        list = Backend::reconcileOverrides(list, u);
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(list[0].toMap().value("type").toString(), QString("unbind"));
+    }
+
     // ---- theme ----------------------------------------------------------
     void themeFallsBack()
     {

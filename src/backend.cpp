@@ -552,11 +552,87 @@ void Backend::commit() {
         scheduleReload();
 }
 
+// Reconcile a new override against the existing list so the model never keeps
+// a stale entry. The bug this fixes: rebind A->B, then B->C appended a second
+// override, leaving B in "My changes" even though C had unbound it; and
+// reverting B->A left a dead entry that no longer did anything.
+QVariantList Backend::reconcileOverrides(const QVariantList &overrides, const QVariantMap &entry) {
+    QVariantList list = overrides;
+    const QString type = entry.value("type").toString();
+
+    if (type == "rebind") {
+        const QString oldNorm = normalizeCombo(entry.value("old_combo").toString());
+        const QString newNorm = normalizeCombo(entry.value("new_combo").toString());
+
+        // Binding this combo again clears a previous unbind of it.
+        for (int i = list.size() - 1; i >= 0; --i) {
+            const QVariantMap o = list[i].toMap();
+            if (o.value("type").toString() == "unbind" &&
+                normalizeCombo(o.value("old_combo").toString()) == newNorm)
+                list.removeAt(i);
+        }
+
+        // If the combo being replaced is itself the target of an earlier rebind,
+        // this is a re-rebind of the same action: update it instead of stacking.
+        for (int i = 0; i < list.size(); ++i) {
+            const QVariantMap o = list[i].toMap();
+            if (o.value("type").toString() == "rebind" &&
+                normalizeCombo(o.value("new_combo").toString()) == oldNorm) {
+                const QString orig = normalizeCombo(o.value("old_combo").toString());
+                if (newNorm == orig) {
+                    list.removeAt(i); // reverted to the original combo
+                } else {
+                    QVariantMap u = o;
+                    u["new_combo"] = entry.value("new_combo");
+                    u["description"] = entry.value("description");
+                    list[i] = u;
+                }
+                return list;
+            }
+        }
+
+        // A no-op rebind (same combo) is not stored at all.
+        if (newNorm == oldNorm)
+            return list;
+        list.append(entry);
+    } else if (type == "unbind") {
+        const QString oldNorm = normalizeCombo(entry.value("old_combo").toString());
+        // Unbinding a combo drops any rebind that targeted it.
+        for (int i = list.size() - 1; i >= 0; --i) {
+            const QVariantMap o = list[i].toMap();
+            if (o.value("type").toString() == "rebind" &&
+                normalizeCombo(o.value("new_combo").toString()) == oldNorm)
+                list.removeAt(i);
+        }
+        for (int i = 0; i < list.size(); ++i) {
+            const QVariantMap o = list[i].toMap();
+            if (o.value("type").toString() == "unbind" &&
+                normalizeCombo(o.value("old_combo").toString()) == oldNorm)
+                return list; // already unbound
+        }
+        list.append(entry);
+    } else {
+        // "add": one binding per combo.
+        const QString newNorm = normalizeCombo(entry.value("new_combo").toString());
+        for (int i = 0; i < list.size(); ++i) {
+            const QVariantMap o = list[i].toMap();
+            if (o.value("type").toString() == "add" &&
+                normalizeCombo(o.value("new_combo").toString()) == newNorm) {
+                list[i] = entry;
+                return list;
+            }
+        }
+        list.append(entry);
+    }
+
+    return list;
+}
+
 void Backend::saveOverride(const QVariantMap &entry, int index) {
     if (index >= 0 && index < m_overrides.size())
         m_overrides[index] = entry;
     else
-        m_overrides.append(entry);
+        m_overrides = reconcileOverrides(m_overrides, entry);
     commit();
 }
 
