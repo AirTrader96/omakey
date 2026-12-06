@@ -40,6 +40,24 @@ static bool atomicReplace(const QString &tmp, const QString &dest) {
     return ::rename(t.constData(), d.constData()) == 0;
 }
 
+// Read a JSON object from `path`. Returns false when the file is missing,
+// unreadable, or corrupt; a corrupt file is moved aside (not overwritten later)
+// so a user can still recover it by hand.
+static bool readJsonObject(const QString &path, QJsonObject *out) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    QJsonParseError pe{};
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &pe);
+    f.close();
+    if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+        QFile::rename(path, path + ".corrupt." + QString::number(QDateTime::currentMSecsSinceEpoch()));
+        return false;
+    }
+    *out = doc.object();
+    return true;
+}
+
 // The Omarchy language code, read the same way the Translator reads it.
 static QString desktopLanguage() {
     QFile f(QDir::homePath() + "/.config/omarchy/language");
@@ -159,7 +177,9 @@ void Backend::ensureManagedBlock() {
     QFile f(m_bindingsFile);
     if (!f.open(QIODevice::ReadOnly))
         return;
-    const bool hasBlock = QString::fromUtf8(f.readAll()).contains("-- omakey:begin");
+    // Match the full managed marker, not the bare "-- omakey:begin" prefix, so a
+    // user's own comment cannot be mistaken for our block.
+    const bool hasBlock = QString::fromUtf8(f.readAll()).contains("-- omakey:begin (managed by omakey");
     f.close();
     if (hasBlock)
         return;
@@ -185,7 +205,10 @@ void Backend::loadApps() {
             const QStringList lines = QString::fromUtf8(f.readAll()).split('\n');
             QString name, fallbackName, icon, exec;
             bool hidden = false;
-            const QString localizedKey = "Name[" + lang + "]=";
+            // The desktop spec uses Name[xx_YY]= (underscore), but many files use
+            // the non-standard Name[xx-YY]= (hyphen); accept both.
+            const QString langKey = "Name[" + lang + "]=";
+            const QString langKeyU = "Name[" + QString(lang).replace('-', '_') + "]=";
             for (QString line : lines) {
                 line = line.trimmed();
                 // Action sections define extra menu items, not the app itself.
@@ -194,8 +217,8 @@ void Backend::loadApps() {
                 if (line.startsWith("NoDisplay=true") || line.startsWith("Hidden=true")) { hidden = true; break; }
                 if (line.startsWith("Name="))
                     fallbackName = line.mid(5);
-                else if (line.startsWith(localizedKey))
-                    name = line.mid(localizedKey.size());
+                else if (line.startsWith(langKey) || line.startsWith(langKeyU))
+                    name = line.mid(langKey.size());
                 else if (line.startsWith("Icon="))
                     icon = line.mid(5);
                 else if (line.startsWith("Exec=") && exec.isEmpty())
@@ -280,7 +303,6 @@ void Backend::reload() {
     const QString omarchy = QStandardPaths::findExecutable("omarchy");
     if (omarchy.isEmpty()) {
         // No Omarchy on PATH: still try to read an existing cache file.
-        m_menuOutput.clear();
         onMenuFinished();
         return;
     }
@@ -297,12 +319,9 @@ QString Backend::newestRecordsFile() const {
 }
 
 void Backend::loadState() {
-    QFile f(m_stateFile);
-    if (f.open(QIODevice::ReadOnly)) {
-        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-        if (doc.isObject())
-            m_overrides = doc.object().value("overrides").toArray().toVariantList();
-    }
+    QJsonObject root;
+    if (readJsonObject(m_stateFile, &root))
+        m_overrides = root.value("overrides").toArray().toVariantList();
     emit overridesChanged();
 }
 
@@ -335,16 +354,13 @@ QVariantList Backend::profiles() const {
 }
 
 void Backend::loadProfiles() {
-    QFile f(m_profilesFile);
-    if (!f.open(QIODevice::ReadOnly)) {
+    QJsonObject root;
+    if (!readJsonObject(m_profilesFile, &root)) {
         emit profilesChanged();
         return;
     }
-    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-    if (doc.isObject()) {
-        m_activeProfile = doc.object().value("active").toString();
-        m_profiles = doc.object().value("profiles").toArray().toVariantList();
-    }
+    m_activeProfile = root.value("active").toString();
+    m_profiles = root.value("profiles").toArray().toVariantList();
     emit profilesChanged();
 }
 
@@ -371,10 +387,8 @@ void Backend::writeProfiles() {
 }
 
 void Backend::notify(const QString &title, const QString &body) {
-    QProcess p;
-    p.setProcessEnvironment(backendEnv());
-    p.start("notify-send", {"--app-name=Omakey", title, body});
-    p.waitForFinished(2000);
+    // Fire-and-forget so a slow notification daemon never freezes the UI.
+    QProcess::startDetached("notify-send", {"--app-name=Omakey", title, body});
 }
 
 bool Backend::applyOverrides(const QVariantList &overrides, QString *error) {
@@ -409,15 +423,16 @@ void Backend::ensureDefaultProfile() {
 }
 
 void Backend::saveProfile(const QString &name) {
-    if (name.trimmed().isEmpty())
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty())
         return;
     QVariantMap profile;
-    profile.insert("name", name);
+    profile.insert("name", trimmed);
     profile.insert("overrides", m_overrides);
 
     bool replaced = false;
     for (int i = 0; i < m_profiles.size(); ++i) {
-        if (m_profiles[i].toMap().value("name").toString() == name) {
+        if (m_profiles[i].toMap().value("name").toString() == trimmed) {
             m_profiles[i] = profile;
             replaced = true;
             break;
@@ -425,10 +440,10 @@ void Backend::saveProfile(const QString &name) {
     }
     if (!replaced)
         m_profiles.append(profile);
-    m_activeProfile = name;
+    m_activeProfile = trimmed;
     writeProfiles();
     emit profilesChanged();
-    notify("Omakey", tr("Profile saved: %1").arg(name));
+    notify("Omakey", tr("Profile saved: %1").arg(trimmed));
 }
 
 void Backend::loadProfile(const QString &name) {
@@ -535,14 +550,14 @@ void Backend::startRecording() {
     QProcess p;
     p.setProcessEnvironment(backendEnv());
     p.start("hyprctl", {"dispatch", "hl.dsp.submap('omakey_recording')"});
-    p.waitForFinished(2000);
+    p.waitForFinished(500);
 }
 
 void Backend::stopRecording() {
     QProcess p;
     p.setProcessEnvironment(backendEnv());
     p.start("hyprctl", {"dispatch", "hl.dsp.submap('reset')"});
-    p.waitForFinished(2000);
+    p.waitForFinished(500);
 }
 
 // ---- combo normalization ------------------------------------------------
@@ -730,12 +745,13 @@ QString Backend::generateBlock(const QVariantList &overrides) {
                 lines << "hl.unbind(\"" + luaString(comboToXkb(oldCombo)) + "\")";
             if (newCombo.isEmpty())
                 continue;
-            const QString combo = comboToXkb(newCombo);
+            const QString combo = luaString(comboToXkb(newCombo));
             const QString desc = description.isEmpty() ? "nil" : "\"" + luaString(description) + "\"";
             if (kind == "lua" && !arg.isEmpty())
                 lines << "o.rebind(\"" + combo + "\", " + desc + ", " + arg + ")";
-            else if (kind == "exec" && !arg.isEmpty())
+            else if (!arg.isEmpty())
                 lines << "o.rebind(\"" + combo + "\", " + desc + ", \"" + luaString(arg) + "\")";
+            // else: no known action to recreate — only the hl.unbind above runs.
         } else if (type == "add") {
             const QString newCombo = o.value("new_combo").toString().trimmed();
             const QString description = o.value("description").toString().trimmed();
@@ -743,7 +759,7 @@ QString Backend::generateBlock(const QVariantList &overrides) {
             const QString value = o.value("action_value").toString().trimmed();
             if (newCombo.isEmpty())
                 continue;
-            const QString combo = comboToXkb(newCombo);
+            const QString combo = luaString(comboToXkb(newCombo));
             const QString desc = description.isEmpty() ? "nil" : "\"" + luaString(description) + "\"";
             if (actionType == "launch")
                 lines << "o.bind(\"" + combo + "\", " + desc + ", { launch = \"" + luaString(value) + "\" })";
@@ -778,7 +794,7 @@ QString Backend::conflictIn(const QVariantList &bindings, const QString &canon) 
 
 QString Backend::conflictFor(const QString &combo, const QString &ignoreCombo) const {
     const QString canon = normalizeCombo(combo);
-    if (canon.isEmpty() || !canon.contains(" + "))
+    if (canon.isEmpty())
         return QString();
     const QString ignore = normalizeCombo(ignoreCombo);
     if (!ignore.isEmpty() && canon == ignore)
@@ -916,12 +932,6 @@ bool Backend::writeBlockAndReload(QString *error) {
     if (in.open(QIODevice::ReadOnly))
         content = QString::fromUtf8(in.readAll());
     in.close();
-    if (content.isEmpty() && !QFileInfo::exists(m_bindingsFile)) {
-        // A fresh machine with no bindings.lua yet: start from nothing, but
-        // only if the file truly does not exist, so an empty-but-present file
-        // is preserved rather than treated as missing.
-        content.clear();
-    }
 
     QString block = generateBlock(m_overrides);
     const QString startMarker = "-- omakey:begin";
@@ -951,7 +961,7 @@ bool Backend::writeBlockAndReload(QString *error) {
                 const QString newCombo = o.value("new_combo").toString().trimmed();
                 if (newCombo.isEmpty())
                     continue;
-                const QString comboXkb = comboToXkb(newCombo);
+                const QString comboXkb = luaString(comboToXkb(newCombo));
                 if (seen.contains(comboXkb))
                     continue;
                 const QString desc = o.value("description").toString().trimmed();
@@ -1036,7 +1046,7 @@ bool Backend::writeBlockAndReload(QString *error) {
         QProcess reload;
         reload.setProcessEnvironment(backendEnv());
         reload.start("hyprctl", {"reload"});
-        reload.waitForStarted(3000);
+        const bool reloadStarted = reload.waitForStarted(3000);
         reload.waitForFinished(8000);
         const QString reloadOut = QString::fromUtf8(reload.readAllStandardOutput()) +
                                   QString::fromUtf8(reload.readAllStandardError());
@@ -1044,13 +1054,13 @@ bool Backend::writeBlockAndReload(QString *error) {
         QProcess errors;
         errors.setProcessEnvironment(backendEnv());
         errors.start("hyprctl", {"configerrors"});
-        errors.waitForStarted(3000);
+        const bool errorsStarted = errors.waitForStarted(3000);
         errors.waitForFinished(8000);
         const QString errorsOut = QString::fromUtf8(errors.readAllStandardOutput()) +
                                   QString::fromUtf8(errors.readAllStandardError());
 
-        const bool reloadOk = reloadOut.trimmed().contains("ok");
-        const bool errorsOk = errorsOut.trimmed().isEmpty();
+        const bool reloadOk = reloadStarted && reloadOut.trimmed().toLower() == "ok";
+        const bool errorsOk = errorsStarted && errorsOut.trimmed().isEmpty();
 
         if (!reloadOk || !errorsOk) {
             // Roll back and reload the restored config. The backup was verified

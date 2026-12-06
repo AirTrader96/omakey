@@ -119,7 +119,7 @@ ApplicationWindow {
         selectedAppName = id
         for (let i = 0; i < backend.apps.length; i++) {
             const a = backend.apps[i]
-            if (a.id === id) { selectedAppName = a.name; break }
+            if (a.id === id || a.desktop === id) { selectedAppName = a.name; selectedAppId = a.id; break }
         }
     }
 
@@ -566,10 +566,16 @@ ApplicationWindow {
         if (o.type === "unbind") return qsTr("unbound") + " " + (o.description || o.old_combo)
         return o.new_combo
     }
+    function overrideActionLabel(o) {
+        if (o.action_type === "launch") return qsTr("Launch app")
+        if (o.action_type === "cycle-profile") return qsTr("Switch profile")
+        if (o.action_type === "lua") return qsTr("Custom action")
+        return o.action_type || ""
+    }
     function overrideDesc(o) {
         if (o.type === "rebind") return qsTr("instead of %1").arg(o.old_combo) + " — " + (o.description || "")
-        if (o.type === "unbind") return qsTr("Unbound:") + " " + (o.description || o.old_combo)
-        return o.description || (o.action_type === "cmd" ? o.action_value : o.action_type)
+        if (o.type === "unbind") return qsTr("Unbound:") + " " + (o.old_combo || o.description)
+        return o.description || (o.action_type === "cmd" ? o.action_value : overrideActionLabel(o))
     }
 
     // ---- dialog overlay --------------------------------------------------
@@ -801,6 +807,7 @@ ApplicationWindow {
                                 MouseArea {
                                     id: clearMouse
                                     anchors.fill: parent
+                                    anchors.margins: -10
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
@@ -988,6 +995,7 @@ ApplicationWindow {
                 }
                 PrimaryButton {
                     text: qsTr("Save current")
+                    enabled: profileNameField.text.trim().length > 0
                     onClicked: { backend.saveProfile(profileNameField.text.trim()); profileNameField.text = "" }
                 }
             }
