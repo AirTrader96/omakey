@@ -165,6 +165,8 @@ ApplicationWindow {
         dlg.arg = ""
         dlg.actionType = "launch"
         dlg.actionValue = ""
+        actionTypeBox.currentIndex = 0
+        actionValueField.text = ""
         dlg.description = ""
         dlg.newCombo = ""
         comboInput.text = ""
@@ -195,6 +197,9 @@ ApplicationWindow {
             dlg.oldCombo = ""
             dlg.actionType = o.action_type
             dlg.actionValue = o.action_value
+            const addVals = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"]
+            actionTypeBox.currentIndex = Math.max(0, addVals.indexOf(o.action_type))
+            actionValueField.text = o.action_value
             dlg.description = o.description
             dlg.newCombo = o.new_combo
             comboInput.text = o.new_combo
@@ -635,7 +640,6 @@ ApplicationWindow {
                         visible: dlg.actionType !== "cycle-profile"
                         Layout.fillWidth: true
                         placeholderText: qsTr("Value")
-                        text: dlg.actionValue
                         selectByMouse: true
                         onTextChanged: { dlg.actionValue = text; refreshAppMatches() }
                     }
