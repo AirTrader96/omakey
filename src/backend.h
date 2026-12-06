@@ -40,6 +40,7 @@ public:
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE QString conflictFor(const QString &combo, const QString &ignoreCombo = {}) const;
+    Q_INVOKABLE QVariantMap conflictInfo(const QString &combo) const;
     Q_INVOKABLE QString comboForApp(const QString &appId) const;
     Q_INVOKABLE void saveOverride(const QVariantMap &entry, int index);
     Q_INVOKABLE void removeOverride(int index);

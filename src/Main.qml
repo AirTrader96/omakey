@@ -111,6 +111,10 @@ ApplicationWindow {
     property var appMatches: []
     property string selectedAppId: ""
     property string selectedAppName: ""
+    property string reassignOldCombo: ""
+    property string reassignDesc: ""
+    property string reassignKind: ""
+    property string reassignArg: ""
 
     function resolveAppSelection(id) {
         selectedAppId = id
@@ -172,6 +176,8 @@ ApplicationWindow {
         comboInput.text = b.canon
         comboInput.enabled = true
         descField.text = b.description
+        reassignSection.visible = false
+        reassignComboField.text = ""
         dialogTitle.text = qsTr("Rebind keybinding")
         dlgOverlay.open()
     }
@@ -195,6 +201,8 @@ ApplicationWindow {
         comboInput.enabled = true
         descField.text = ""
         recorderCombo = ""
+        reassignSection.visible = false
+        reassignComboField.text = ""
         dialogTitle.text = qsTr("New binding")
         dlgOverlay.open()
     }
@@ -233,6 +241,8 @@ ApplicationWindow {
             comboInput.enabled = true
             dialogTitle.text = qsTr("New binding")
         }
+        reassignSection.visible = false
+        reassignComboField.text = ""
         dlgOverlay.open()
     }
 
@@ -279,8 +289,14 @@ ApplicationWindow {
         const conflictHit = backend.conflictFor(newCombo, dlgMode === "rebind" ? dlgOldCombo : "")
         if (conflictHit) {
             conflictLabel.text = qsTr("Conflict: %1").arg(conflictHit)
-            conflictLabel.color = "#f7768e"
+            conflictLabel.color = "#e0af68"
             conflictLabel.visible = true
+            reassignSection.visible = true
+            const info = backend.conflictInfo(newCombo)
+            reassignOldCombo = (info && info.old_combo) ? info.old_combo : ""
+            reassignDesc = (info && info.description) ? info.description : conflictHit
+            reassignKind = (info && info.kind) ? info.kind : ""
+            reassignArg = (info && info.arg) ? info.arg : ""
             return
         }
         let entry = {}
@@ -303,6 +319,43 @@ ApplicationWindow {
         }
         dlgOverlay.close()
         backend.saveOverride(entry, dlgEditIndex)
+    }
+
+    function saveReassign() {
+        // Save the new binding (the one taking over the combo).
+        const newCombo = (recorderCombo.length ? recorderCombo : comboInput.text.trim()).trim()
+        const description = descField.text.trim()
+        let entry = {}
+        if (dlgMode === "rebind") {
+            entry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
+                      description: description, kind: dlgKind, arg: dlgArg }
+        } else {
+            let value = ""
+            if (dlgActionType !== "cycle-profile")
+                value = (dlgActionType === "launch") ? dlgActionValue : actionValueField.text.trim()
+            entry = { type: "add", new_combo: newCombo, description: description,
+                      action_type: dlgActionType, action_value: value }
+        }
+        // Save the displaced binding: either unbind it or rebind to the replacement combo.
+        const replaceCombo = reassignComboField.text.trim()
+        if (replaceCombo && hasKey(replaceCombo)) {
+            let replaceEntry = {
+                type: "rebind",
+                old_combo: reassignOldCombo,
+                new_combo: replaceCombo,
+                description: reassignDesc,
+                kind: reassignKind,
+                arg: reassignArg
+            }
+            backend.saveOverride(replaceEntry, -1)
+        } else {
+            // No replacement — just unbind the old one.
+            backend.saveOverride({ type: "unbind", old_combo: reassignOldCombo }, -1)
+        }
+        backend.saveOverride(entry, dlgEditIndex)
+        reassignSection.visible = false
+        conflictLabel.visible = false
+        dlgOverlay.close()
     }
 
     // ---- window body -----------------------------------------------------
@@ -684,6 +737,39 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
+                }
+
+                ColumnLayout {
+                    id: reassignSection
+                    visible: false
+                    spacing: 6
+                    Layout.fillWidth: true
+                    Label {
+                        text: qsTr("Assign a new combination for") + " \"" + reassignDesc + "\"" + " — " + qsTr("or leave empty to unbind it")
+                        color: "#e0af68"
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                    TextField {
+                        id: reassignComboField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("New combination")
+                        selectByMouse: true
+                    }
+                    RowLayout {
+                        SecondaryButton {
+                            text: qsTr("Cancel")
+                            onClicked: {
+                                reassignSection.visible = false
+                                conflictLabel.visible = false
+                            }
+                        }
+                        PrimaryButton {
+                            text: qsTr("Save and reassign")
+                            onClicked: saveReassign()
+                        }
+                    }
                 }
 
                 ColumnLayout {

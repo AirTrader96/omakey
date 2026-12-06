@@ -799,6 +799,26 @@ QString Backend::conflictFor(const QString &combo, const QString &ignoreCombo) c
     return QString();
 }
 
+// Same as conflictFor but returns the full binding metadata so the UI can
+// offer a "reassign" flow: give the displaced function a new combination.
+QVariantMap Backend::conflictInfo(const QString &combo) const {
+    const QString canon = normalizeCombo(combo);
+    if (canon.isEmpty()) return {};
+
+    for (const QVariant &v : m_bindings) {
+        const QVariantMap b = v.toMap();
+        if (b.value("canons").toStringList().contains(canon)) {
+            QVariantMap m;
+            m.insert("description", b.value("description"));
+            m.insert("old_combo", b.value("canon"));
+            m.insert("kind", b.value("kind"));
+            m.insert("arg", b.value("arg"));
+            return m;
+        }
+    }
+    return {};
+}
+
 // Return the combo already bound to launch an app, or an empty string when the
 // app has no binding yet. Checks live bindings, current overrides, and every
 // stored profile so the app list can show which apps are already taken.
