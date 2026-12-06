@@ -279,16 +279,9 @@ ApplicationWindow {
         const conflictHit = backend.conflictFor(newCombo, dlgMode === "rebind" ? dlgOldCombo : "")
         if (conflictHit) {
             const info = backend.conflictInfo(newCombo)
-            let dbg = "conflictFor: " + conflictHit + "\n"
-            dbg += "conflictInfo: " + JSON.stringify(info) + "\n"
             if (info && info.old_combo) {
                 backend.saveOverride({ type: "unbind", old_combo: info.old_combo }, -1)
-                dbg += "SAVED unbind: " + info.old_combo
-            } else {
-                dbg += "SKIP: old_combo missing"
             }
-            debugArea.text = dbg
-            debugArea.visible = true
         }
         let entry = {}
         if (dlgMode === "rebind") {
@@ -308,10 +301,8 @@ ApplicationWindow {
             entry = { type: "add", new_combo: newCombo, description: description,
                       action_type: dlgActionType, action_value: value }
         }
+        dlgOverlay.close()
         backend.saveOverride(entry, dlgEditIndex)
-        // Keep dialog open if debug info is visible (conflict path), otherwise close.
-        if (!debugArea.visible)
-            dlgOverlay.close()
     }
 
     // ---- window body -----------------------------------------------------
@@ -696,16 +687,6 @@ ApplicationWindow {
                 }
 
                 TextArea {
-                    id: debugArea
-                    visible: false
-                    readOnly: true
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 120
-                    font.family: "monospace"
-                    font.pixelSize: 11
-                    color: "#e0af68"
-                    background: Rectangle { color: "#0a0a10"; radius: 4 }
-                }
                 ColumnLayout {
                     visible: dlgMode === "add"
                     spacing: 8
