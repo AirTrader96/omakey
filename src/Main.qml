@@ -358,6 +358,11 @@ ApplicationWindow {
                     checked: activeTab === "changes"
                     onClicked: { activeTab = "changes"; refreshRows() }
                 }
+                TabButton {
+                    text: qsTr("Instructions")
+                    checked: activeTab === "help"
+                    onClicked: activeTab = "help"
+                }
                 Item { Layout.fillWidth: true }
                 SecondaryButton {
                     text: qsTr("Profiles")
@@ -375,6 +380,7 @@ ApplicationWindow {
 
             ListView {
                 id: listView
+                visible: activeTab !== "help"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -476,6 +482,22 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+            Label {
+                visible: activeTab === "help"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                wrapMode: Text.Wrap
+                color: "#c0caf5"
+                text: qsTr("HOW TO USE OMAKEY") + "\n\n" +
+                    qsTr("All bindings") + "\n" + qsTr("Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. Click the pencil to rebind or Unbind to remove. Changed bindings appear under My changes.") + "\n\n" +
+                    qsTr("Rebinding a key") + "\n" + qsTr("Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same.") + "\n\n" +
+                    qsTr("Recording a combination") + "\n" + qsTr("While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.") + "\n\n" +
+                    qsTr("My changes") + "\n" + qsTr("Lists only your modifications — rebinds, new bindings, unbound keys. Each can be edited or removed. Deleting restores the original Omarchy binding.") + "\n\n" +
+                    qsTr("New binding") + "\n" + qsTr("Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.") + "\n\n" +
+                    qsTr("Profiles") + "\n" + qsTr("Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.") + "\n\n" +
+                    qsTr("Reset all") + "\n" + qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") + "\n\n" +
+                    qsTr("Persistence") + "\n" + qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.")
             }
         }
     }
