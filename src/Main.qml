@@ -527,7 +527,7 @@ ApplicationWindow {
 
                     Label {
                         anchors.centerIn: parent
-                        text: recorderCombo.length ? recorderCombo : qsTr("Click and press a combination")
+                        text: recorderCombo.length ? recorderCombo : qsTr("Hold modifiers and press a key")
                         color: recorderCombo.length ? "#e0af68" : "#565f89"
                         font.family: recorderCombo.length ? "monospace" : ""
                     }
@@ -538,11 +538,15 @@ ApplicationWindow {
                         event.accepted = true
                         const k = keyToken(event.key)
                         if (k) {
-                            // A real key completes the chord: lock it from the
-                            // authoritative modifier mask and keep it after the
-                            // user lets go of the keys.
+                            // A real key completes the chord. Merge the accumulated
+                            // modifiers with the event's mask (union), so none is
+                            // ever dropped even if the mask is incomplete.
                             recorder.heldKey = k
-                            recorder.heldMods = modsFrom(event.modifiers)
+                            const maskMods = modsFrom(event.modifiers)
+                            for (let i = 0; i < maskMods.length; i++) {
+                                if (recorder.heldMods.indexOf(maskMods[i]) < 0)
+                                    recorder.heldMods.push(maskMods[i])
+                            }
                             recorder.locked = true
                         } else {
                             // A modifier alone accumulates, so SUPER + SHIFT +
