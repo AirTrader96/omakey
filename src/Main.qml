@@ -496,7 +496,7 @@ ApplicationWindow {
         visible: false
         z: 10
 
-        function open() { visible = true; recorder.forceActiveFocus(); backend.startRecording() }
+        function open() { visible = true; recorder.forceActiveFocus() }
         function close() { visible = false; backend.stopRecording() }
 
         MouseArea { anchors.fill: parent; onClicked: dlgOverlay.close() }
@@ -542,6 +542,7 @@ ApplicationWindow {
 
                 TextField {
                     id: descField
+                    objectName: "descField"
                     Layout.fillWidth: true
                     placeholderText: qsTr("Description")
                     selectByMouse: true
@@ -563,6 +564,16 @@ ApplicationWindow {
                     border.width: 2
                     focus: true
                     activeFocusOnTab: true
+
+                    // Only block global binds while the recorder is actually
+                    // focused, so the user can still switch keyboard layout or
+                    // use other hotkeys while typing in the description field.
+                    onActiveFocusChanged: {
+                        if (recorder.activeFocus)
+                            backend.startRecording()
+                        else
+                            backend.stopRecording()
+                    }
 
                     property var heldMods: []
                     property string heldKey: ""
@@ -723,7 +734,7 @@ ApplicationWindow {
                             id: appSuggest
                             visible: appMatches.length > 0
                             Layout.fillWidth: true
-                            Layout.preferredHeight: Math.min(220, appMatches.length * 42 + 4)
+                            Layout.preferredHeight: Math.min(150, appMatches.length * 42 + 4)
                             clip: true
                             model: appMatches
                             spacing: 2
