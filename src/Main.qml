@@ -134,8 +134,8 @@ ApplicationWindow {
             const a = backend.apps[i]
             const hay = (a.name + " " + a.id).toLowerCase()
             if (hay.indexOf(q) >= 0) {
-                arr.push(a)
-                if (q.length > 0 && arr.length >= 30) break  // limited only while filtering
+                arr.push({ id: a.id, name: a.name, boundCombo: backend.comboForApp(a.id) })
+                if (q.length > 0 && arr.length >= 30) break
             }
         }
         appMatches = arr
@@ -742,6 +742,13 @@ ApplicationWindow {
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                         color: "#c0caf5"
+                                    }
+                                    Label {
+                                        visible: modelData.boundCombo.length > 0
+                                        text: modelData.boundCombo
+                                        color: "#565f89"
+                                        font.family: "monospace"
+                                        font.pixelSize: 10
                                     }
                                 }
                                 MouseArea {

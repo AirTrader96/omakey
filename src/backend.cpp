@@ -795,6 +795,37 @@ QString Backend::conflictFor(const QString &combo, const QString &ignoreCombo) c
     return QString();
 }
 
+// Return the combo already bound to launch an app, or an empty string when the
+// app has no binding yet. Checks live bindings, current overrides, and every
+// stored profile so the app list can show which apps are already taken.
+QString Backend::comboForApp(const QString &appId) const {
+    if (appId.isEmpty())
+        return {};
+    // Live bindings (from Omarchy defaults + current profile).
+    for (const QVariant &v : m_bindings) {
+        const QVariantMap b = v.toMap();
+        if (b.value("arg").toString().contains(appId, Qt::CaseInsensitive))
+            return b.value("combo").toString();
+    }
+    // Current session overrides.
+    for (const QVariant &v : m_overrides) {
+        const QVariantMap o = v.toMap();
+        if (o.value("action_type").toString() == "launch" &&
+            o.value("action_value").toString().compare(appId, Qt::CaseInsensitive) == 0)
+            return o.value("new_combo").toString();
+    }
+    // Stored profile overrides (all profiles, not just the active one).
+    for (const QVariant &pv : m_profiles) {
+        for (const QVariant &v : pv.toMap().value("overrides").toList()) {
+            const QVariantMap o = v.toMap();
+            if (o.value("action_type").toString() == "launch" &&
+                o.value("action_value").toString().compare(appId, Qt::CaseInsensitive) == 0)
+                return o.value("new_combo").toString();
+        }
+    }
+    return {};
+}
+
 // ---- writing -------------------------------------------------------------
 
 bool Backend::writeBlockAndReload(QString *error) {
