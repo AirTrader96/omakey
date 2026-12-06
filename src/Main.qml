@@ -804,21 +804,28 @@ ApplicationWindow {
 
                 delegate: Rectangle {
                     width: profilesList.width
-                    height: 40
+                    height: 44
                     radius: Math.min(4, theme.radius)
                     color: modelData.active ? "#30354f" : "#111118"
                     border.color: "#1f2335"
                     border.width: 1
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        spacing: 8
-                        Label { text: modelData.name === "Default" ? qsTr("Default") : modelData.name; Layout.fillWidth: true; color: "#c0caf5" }
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 10
                         Label {
-                            text: modelData.count
+                            text: modelData.name === "Default" ? qsTr("Default") : modelData.name
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            color: "#c0caf5"
+                        }
+                        Label {
+                            text: qsTr("%n bindings", "", modelData.count)
                             color: "#565f89"
                             font.pixelSize: 11
+                            Layout.preferredWidth: 80
+                            horizontalAlignment: Text.AlignRight
                         }
                         SecondaryButton {
                             text: qsTr("Activate")
