@@ -812,8 +812,8 @@ ApplicationWindow {
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 10
+                        anchors.rightMargin: 8
+                        spacing: 8
                         Label {
                             text: modelData.name === "Default" ? qsTr("Default") : modelData.name
                             Layout.fillWidth: true
@@ -824,15 +824,29 @@ ApplicationWindow {
                             text: qsTr("%n bindings", "", modelData.count)
                             color: "#565f89"
                             font.pixelSize: 11
-                            Layout.preferredWidth: 80
+                            Layout.preferredWidth: 72
                             horizontalAlignment: Text.AlignRight
                         }
-                        SecondaryButton {
-                            text: qsTr("Activate")
+                        Button {
+                            flat: true
+                            implicitWidth: 32
+                            implicitHeight: 32
+                            icon.name: "dialog-ok"
+                            icon.color: modelData.active ? "#9ece6a" : "#7a7f95"
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Activate")
+                            ToolTip.delay: 200
                             onClicked: backend.loadProfile(modelData.name)
                         }
-                        SecondaryButton {
-                            text: qsTr("Delete")
+                        Button {
+                            flat: true
+                            implicitWidth: 32
+                            implicitHeight: 32
+                            icon.name: "user-trash"
+                            icon.color: "#f7768e"
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Delete")
+                            ToolTip.delay: 200
                             onClicked: backend.deleteProfile(modelData.name)
                         }
                     }
