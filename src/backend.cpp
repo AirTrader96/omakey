@@ -856,6 +856,17 @@ bool Backend::writeBlockAndReload(QString *error) {
     if (endIdx >= 0) {
         QStringList extra;
         QStringList seen;
+        // Don't duplicate cycle-profile binds already in the block from the
+        // active profile's own overrides.
+        for (const QString &l : block.split('\n')) {
+            if (l.contains("\"omakey --cycle-profile\")")) {
+                // Extract the combo from the o.bind line.
+                const int first = l.indexOf('"');
+                const int last = l.lastIndexOf('"');
+                if (first >= 0 && last > first)
+                    seen.append(l.mid(first + 1, last - first - 1));
+            }
+        }
         for (const QVariant &pv : m_profiles) {
             for (const QVariant &v : pv.toMap().value("overrides").toList()) {
                 const QVariantMap o = v.toMap();
