@@ -772,6 +772,7 @@ ApplicationWindow {
         padding: 20
         width: 480
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onOpened: backend.ensureDefaultProfile()
 
         ColumnLayout {
             width: profilesPopup.availableWidth
@@ -813,7 +814,7 @@ ApplicationWindow {
                         anchors.leftMargin: 10
                         anchors.rightMargin: 10
                         spacing: 8
-                        Label { text: modelData.name; Layout.fillWidth: true; color: "#c0caf5" }
+                        Label { text: modelData.name === "Default" ? qsTr("Default") : modelData.name; Layout.fillWidth: true; color: "#c0caf5" }
                         Label {
                             text: modelData.count
                             color: "#565f89"

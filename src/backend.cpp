@@ -336,6 +336,22 @@ bool Backend::applyOverrides(const QVariantList &overrides, QString *error) {
     return true;
 }
 
+// Create the baseline profile from the user's current configuration the first
+// time the Profiles UI is opened, so there is always a "Default" to return to.
+// It only snapshots omakey's own overrides; bindings.lua and other tools'
+// blocks are left untouched.
+void Backend::ensureDefaultProfile() {
+    if (!m_profiles.isEmpty())
+        return;
+    QVariantMap profile;
+    profile.insert("name", "Default");
+    profile.insert("overrides", m_overrides);
+    m_profiles.append(profile);
+    m_activeProfile = "Default";
+    writeProfiles();
+    emit profilesChanged();
+}
+
 void Backend::saveProfile(const QString &name) {
     if (name.trimmed().isEmpty())
         return;
