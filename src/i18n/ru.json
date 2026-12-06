@@ -62,7 +62,7 @@
   "Profile %1": "Профиль «%1»",
   "Instructions": "Инструкция",
   "HOW TO USE OMAKEY": "КАК ПОЛЬЗОВАТЬСЯ OMAKEY",
-  "Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. Click the pencil to rebind or Unbind to remove. Changed bindings appear under My changes.": "Все активные бинды — стандартные Omarchy плюс ваши изменения. Используйте поиск для фильтрации. Карандаш — переназначить, Unbind — удалить. Изменённые бинды попадают во вкладку «Мои изменения».",
+  "Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. Click the pencil to rebind or Unbind to remove. Changed bindings appear under My changes.": "Все активные бинды — стандартные Omarchy плюс ваши изменения. Используйте поиск для фильтрации. Карандаш — переназначить, «Снять» — удалить. Изменённые бинды попадают во вкладку «Мои изменения».",
   "Rebinding a key": "Переназначение клавиши",
   "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same.": "Нажмите карандаш в строке бинда. Зажмите модификаторы (Super, Shift, Ctrl, Alt) и нажмите основную клавишу — или введите вручную. Нажмите «Сохранить и применить». Меняется только сочетание; действие остаётся прежним.",
   "Recording a combination": "Запись сочетания",
