@@ -128,7 +128,7 @@ ApplicationWindow {
     }
 
     function selectApp(a) {
-        dlg.actionValue = a.id
+        dlgActionValue = a.id
         resolveAppSelection(a.id)
         appMatches = []
     }
@@ -151,28 +151,26 @@ ApplicationWindow {
     }
 
     // ---- dialog state ----------------------------------------------------
-    property var dlg: ({
-        mode: "rebind",          // "rebind" | "add"
-        editIndex: -1,
-        oldCombo: "",
-        kind: "",
-        arg: "",
-        actionType: "launch",
-        actionValue: "",
-        description: "",
-        newCombo: ""
-    })
+    property string dlgMode: "rebind"          // "rebind" | "add"
+    property int dlgEditIndex: -1
+    property string dlgOldCombo: ""
+    property string dlgKind: ""
+    property string dlgArg: ""
+    property string dlgActionType: "launch"
+    property string dlgActionValue: ""
+    property string dlgDescription: ""
+    property string dlgNewCombo: ""
 
     function openRebind(b) {
-        dlg.mode = "rebind"
-        dlg.editIndex = -1
-        dlg.oldCombo = b.canon
-        dlg.kind = b.kind
-        dlg.arg = b.arg
-        dlg.description = b.description
+        dlgMode = "rebind"
+        dlgEditIndex = -1
+        dlgOldCombo = b.canon
+        dlgKind = b.kind
+        dlgArg = b.arg
+        dlgDescription = b.description
         // Start from the current combination so "Save" works without retyping,
         // and the user only changes what they want.
-        dlg.newCombo = b.canon
+        dlgNewCombo = b.canon
         recorderCombo = b.canon
         comboInput.text = b.canon
         comboInput.enabled = true
@@ -182,20 +180,20 @@ ApplicationWindow {
     }
 
     function openAdd() {
-        dlg.mode = "add"
-        dlg.editIndex = -1
-        dlg.oldCombo = ""
-        dlg.kind = ""
-        dlg.arg = ""
-        dlg.actionType = "launch"
-        dlg.actionValue = ""
+        dlgMode = "add"
+        dlgEditIndex = -1
+        dlgOldCombo = ""
+        dlgKind = ""
+        dlgArg = ""
+        dlgActionType = "launch"
+        dlgActionValue = ""
         actionTypeBox.currentIndex = 0
         actionValueField.text = ""
         resolveAppSelection("")
         appSearchField.text = ""
         refreshAppMatches()
-        dlg.description = ""
-        dlg.newCombo = ""
+        dlgDescription = ""
+        dlgNewCombo = ""
         comboInput.text = ""
         comboInput.enabled = true
         descField.text = ""
@@ -206,32 +204,32 @@ ApplicationWindow {
 
     function openEdit(o, idx) {
         if (o.type === "rebind") {
-            dlg.mode = "rebind"
-            dlg.editIndex = idx
-            dlg.oldCombo = o.old_combo
-            dlg.kind = o.kind
-            dlg.arg = o.arg
-            dlg.description = o.description
-            dlg.newCombo = o.new_combo
+            dlgMode = "rebind"
+            dlgEditIndex = idx
+            dlgOldCombo = o.old_combo
+            dlgKind = o.kind
+            dlgArg = o.arg
+            dlgDescription = o.description
+            dlgNewCombo = o.new_combo
             comboInput.text = o.new_combo
             descField.text = o.description
             recorderCombo = o.new_combo
             comboInput.enabled = true
             dialogTitle.text = qsTr("Rebind keybinding")
         } else if (o.type === "add") {
-            dlg.mode = "add"
-            dlg.editIndex = idx
-            dlg.oldCombo = ""
-            dlg.actionType = o.action_type
-            dlg.actionValue = o.action_value
+            dlgMode = "add"
+            dlgEditIndex = idx
+            dlgOldCombo = ""
+            dlgActionType = o.action_type
+            dlgActionValue = o.action_value
             const addVals = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"]
             actionTypeBox.currentIndex = Math.max(0, addVals.indexOf(o.action_type))
             actionValueField.text = o.action_value
             resolveAppSelection(o.action_type === "launch" ? o.action_value : "")
             appSearchField.text = ""
             refreshAppMatches()
-            dlg.description = o.description
-            dlg.newCombo = o.new_combo
+            dlgDescription = o.description
+            dlgNewCombo = o.new_combo
             comboInput.text = o.new_combo
             descField.text = o.description
             recorderCombo = o.new_combo
@@ -251,7 +249,7 @@ ApplicationWindow {
             conflictLabel.visible = true
             return
         }
-        const hit = backend.conflictFor(c, dlg.mode === "rebind" ? dlg.oldCombo : "")
+        const hit = backend.conflictFor(c, dlgMode === "rebind" ? dlgOldCombo : "")
         if (hit) {
             conflictLabel.text = qsTr("Conflict: %1").arg(hit)
             conflictLabel.color = "#f7768e"
@@ -280,13 +278,13 @@ ApplicationWindow {
             return
         }
         let entry = {}
-        if (dlg.mode === "rebind") {
-            entry = { type: "rebind", old_combo: dlg.oldCombo, new_combo: newCombo,
-                      description: description, kind: dlg.kind, arg: dlg.arg }
+        if (dlgMode === "rebind") {
+            entry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
+                      description: description, kind: dlgKind, arg: dlgArg }
         } else {
             let value = ""
-            if (dlg.actionType !== "cycle-profile") {
-                value = (dlg.actionType === "launch") ? dlg.actionValue : actionValueField.text.trim()
+            if (dlgActionType !== "cycle-profile") {
+                value = (dlgActionType === "launch") ? dlgActionValue : actionValueField.text.trim()
                 if (!value) {
                     conflictLabel.text = qsTr("Enter a value")
                     conflictLabel.color = "#f7768e"
@@ -295,10 +293,10 @@ ApplicationWindow {
                 }
             }
             entry = { type: "add", new_combo: newCombo, description: description,
-                      action_type: dlg.actionType, action_value: value }
+                      action_type: dlgActionType, action_value: value }
         }
         dlgOverlay.close()
-        backend.saveOverride(entry, dlg.editIndex)
+        backend.saveOverride(entry, dlgEditIndex)
     }
 
     // ---- window body -----------------------------------------------------
@@ -524,15 +522,15 @@ ApplicationWindow {
                 }
 
                 Label {
-                    visible: dlg.mode === "rebind" && dlg.oldCombo.length > 0
-                    text: qsTr("Old combination") + ":  " + dlg.oldCombo
+                    visible: dlgMode === "rebind" && dlgOldCombo.length > 0
+                    text: qsTr("Old combination") + ":  " + dlgOldCombo
                     color: "#a9b1d6"
                     font.family: "monospace"
                 }
 
                 Label {
-                    visible: dlg.mode === "rebind"
-                    text: dlg.kind === "lua" ? dlg.arg : (dlg.kind === "exec" ? dlg.arg : qsTr("Custom action"))
+                    visible: dlgMode === "rebind"
+                    text: dlgKind === "lua" ? dlgArg : (dlgKind === "exec" ? dlgArg : qsTr("Custom action"))
                     color: "#565f89"
                     font.family: "monospace"
                     elide: Text.ElideMiddle
@@ -661,7 +659,7 @@ ApplicationWindow {
                 }
 
                 ColumnLayout {
-                    visible: dlg.mode === "add"
+                    visible: dlgMode === "add"
                     spacing: 8
                     Layout.fillWidth: true
 
@@ -669,16 +667,18 @@ ApplicationWindow {
                         id: actionTypeBox
                         Layout.fillWidth: true
                         model: [ qsTr("Launch app"), qsTr("Run command"), qsTr("Open menu route"), qsTr("Toggle panel"), qsTr("Omarchy toggle"), qsTr("Switch profile") ]
-                        onActivated: dlg.actionType = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"][currentIndex]
+                        onActivated: dlgActionType = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"][currentIndex]
                         Component.onCompleted: {
                             const vals = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"]
-                            currentIndex = Math.max(0, vals.indexOf(dlg.actionType))
+                            currentIndex = Math.max(0, vals.indexOf(dlgActionType))
                         }
                     }
 
                     // App picker for "Launch app": search, then show icon + name.
                     ColumnLayout {
-                        visible: dlg.actionType === "launch"
+                        id: appPickerCol
+                        objectName: "appPickerCol"
+                        visible: dlgActionType === "launch"
                         spacing: 8
                         Layout.fillWidth: true
 
@@ -732,6 +732,7 @@ ApplicationWindow {
 
                         ListView {
                             id: appSuggest
+                            objectName: "appSuggest"
                             visible: appMatches.length > 0
                             Layout.fillWidth: true
                             Layout.preferredHeight: Math.min(150, appMatches.length * 42 + 4)
@@ -785,11 +786,11 @@ ApplicationWindow {
                     // Generic value field for the other action types.
                     TextField {
                         id: actionValueField
-                        visible: dlg.actionType !== "launch" && dlg.actionType !== "cycle-profile"
+                        visible: dlgActionType !== "launch" && dlgActionType !== "cycle-profile"
                         Layout.fillWidth: true
                         placeholderText: qsTr("Value")
                         selectByMouse: true
-                        onTextChanged: dlg.actionValue = text
+                        onTextChanged: dlgActionValue = text
                     }
                 }
 
