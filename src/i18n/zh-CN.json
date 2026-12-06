@@ -10,7 +10,7 @@
   "Cannot replace %1": "无法替换 %1",
   "Cannot write %1": "无法写入 %1",
   "Changes applied": "更改已应用",
-  "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new, free combination — otherwise neither function will work.": "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. 如果新的组合键已被其他功能使用，该功能将被取消绑定并显示在“我的更改”下。您必须为它分配一个新的、空闲的组合键——否则两个功能都将无法使用。",
+  "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.": "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. 如果新的组合键已被其他功能使用，该功能将被取消绑定并显示在“我的更改”下。您必须为它分配一个新的、空闲的组合键，或第一个功能之前的组合键——否则两个功能都将无法使用。",
   "Close": "关闭",
   "Close dialog": "关闭对话框",
   "Conflict: %1": "冲突：%1",

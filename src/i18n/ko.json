@@ -10,7 +10,7 @@
   "Cannot replace %1": "%1을(를) 바꿀 수 없습니다",
   "Cannot write %1": "%1을(를) 쓸 수 없습니다",
   "Changes applied": "변경 사항이 적용되었습니다",
-  "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new, free combination — otherwise neither function will work.": "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. 새 조합이 이미 다른 기능에서 사용 중인 경우, 해당 기능은 바인딩 해제되어 \"내 변경 사항\"에 표시됩니다. 해당 기능에 비어 있는 새 조합을 지정해야 합니다. 그렇지 않으면 두 기능 모두 작동하지 않습니다.",
+  "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.": "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. 새 조합이 이미 다른 기능에서 사용 중인 경우, 해당 기능은 바인딩 해제되어 \"내 변경 사항\"에 표시됩니다. 해당 기능에 비어 있는 새 조합 또는 첫 번째 기능의 이전 조합을 지정해야 합니다. 그렇지 않으면 두 기능 모두 작동하지 않습니다.",
   "Close": "닫기",
   "Close dialog": "대화상자 닫기",
   "Conflict: %1": "충돌: %1",

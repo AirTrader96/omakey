@@ -10,7 +10,7 @@
   "Cannot replace %1": "%1 を置き換えられません",
   "Cannot write %1": "%1 を書き込めません",
   "Changes applied": "変更を適用しました",
-  "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new, free combination — otherwise neither function will work.": "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. 新しい組み合わせがすでに別の機能で使われている場合、その機能はバインド解除され、「自分の変更」に表示されます。その機能には新しい空いている組み合わせを割り当てる必要があります。そうしないと、どちらの機能も動作しません。",
+  "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.": "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. 新しい組み合わせがすでに別の機能で使われている場合、その機能はバインド解除され、「自分の変更」に表示されます。その機能には、新しい空いている組み合わせ、または最初の機能の以前の組み合わせを割り当てる必要があります。そうしないと、どちらの機能も動作しません。",
   "Close": "閉じる",
   "Close dialog": "ダイアログを閉じる",
   "Conflict: %1": "競合: %1",

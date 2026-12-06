@@ -10,7 +10,7 @@
   "Cannot replace %1": "無法取代 %1",
   "Cannot write %1": "無法寫入 %1",
   "Changes applied": "已套用變更",
-  "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new, free combination — otherwise neither function will work.": "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. 如果新的組合鍵已被其他功能使用，該功能將被解除綁定並顯示在「我的變更」下。您必須為它指派一個新的、空閒的組合鍵——否則兩個功能都將無法使用。",
+  "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.": "Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. 如果新的組合鍵已被其他功能使用，該功能將被解除綁定並顯示在「我的變更」下。您必須為它指派一個新的、空閒的組合鍵，或第一個功能先前的組合鍵——否則兩個功能都將無法使用。",
   "Close": "關閉",
   "Close dialog": "關閉對話方塊",
   "Conflict: %1": "衝突：%1",
