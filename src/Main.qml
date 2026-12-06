@@ -271,6 +271,15 @@ ApplicationWindow {
             conflictLabel.visible = true
             return
         }
+        // Don't let the user save a combination that is already bound — even in
+        // another profile — because updateConflict only updates the label.
+        const conflictHit = backend.conflictFor(newCombo, dlgMode === "rebind" ? dlgOldCombo : "")
+        if (conflictHit) {
+            conflictLabel.text = qsTr("Conflict: %1").arg(conflictHit)
+            conflictLabel.color = "#f7768e"
+            conflictLabel.visible = true
+            return
+        }
         let entry = {}
         if (dlgMode === "rebind") {
             entry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,

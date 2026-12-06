@@ -351,7 +351,7 @@ void Backend::writeProfiles() {
 void Backend::notify(const QString &title, const QString &body) {
     QProcess p;
     p.setProcessEnvironment(backendEnv());
-    p.start("notify-send", {"--app-name=omakey", title, body});
+    p.start("notify-send", {"--app-name=Omakey", title, body});
     p.waitForFinished(2000);
 }
 
@@ -400,7 +400,7 @@ void Backend::saveProfile(const QString &name) {
     m_activeProfile = name;
     writeProfiles();
     emit profilesChanged();
-    notify("omakey", tr("Profile saved: %1").arg(name));
+    notify("Omakey", tr("Profile saved: %1").arg(name));
 }
 
 void Backend::loadProfile(const QString &name) {
@@ -412,7 +412,7 @@ void Backend::loadProfile(const QString &name) {
                 m_activeProfile = name;
                 writeProfiles();
                 emit profilesChanged();
-                notify("omakey", tr("Profile switched: %1").arg(name));
+                notify("Omakey", tr("Profile switched: %1").arg(name));
                 scheduleReload();
             } else {
                 setStatus(tr("Error: %1").arg(error));
@@ -456,7 +456,7 @@ void Backend::syncActiveProfile() {
 
 void Backend::cycleProfile() {
     if (m_profiles.size() < 2) {
-        notify("omakey", tr("No other profile to switch to"));
+        notify("Omakey", tr("No other profile to switch to"));
         return;
     }
     int idx = -1;
