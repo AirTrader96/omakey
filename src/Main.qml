@@ -268,6 +268,21 @@ ApplicationWindow {
         }
     }
 
+    function updateReassignConflict() {
+        const combo = reassignComboField.text.trim()
+        if (!combo || !hasKey(combo)) {
+            reassignConflictLabel.visible = false
+            return
+        }
+        const hit = backend.conflictFor(combo, reassignOldCombo)
+        if (hit) {
+            reassignConflictLabel.text = qsTr("Conflict: %1").arg(hit)
+            reassignConflictLabel.visible = true
+        } else {
+            reassignConflictLabel.visible = false
+        }
+    }
+
     function hasKey(combo) {
         const mods = ["SUPER", "SHIFT", "CTRL", "ALT", "CONTROL"]
         const parts = String(combo || "").split(/[\s+]+/).filter(s => s && mods.indexOf(s.toUpperCase()) < 0)
@@ -339,6 +354,12 @@ ApplicationWindow {
         // Save the displaced binding: either unbind it or rebind to the replacement combo.
         const replaceCombo = reassignComboField.text.trim()
         if (replaceCombo && hasKey(replaceCombo)) {
+            // Don't allow the replacement to conflict with yet another binding.
+            if (backend.conflictFor(replaceCombo, reassignOldCombo)) {
+                reassignConflictLabel.text = qsTr("Conflict: %1").arg(backend.conflictFor(replaceCombo, reassignOldCombo))
+                reassignConflictLabel.visible = true
+                return
+            }
             let replaceEntry = {
                 type: "rebind",
                 old_combo: reassignOldCombo,
@@ -754,8 +775,38 @@ ApplicationWindow {
                     TextField {
                         id: reassignComboField
                         Layout.fillWidth: true
-                        placeholderText: qsTr("New combination")
+                        placeholderText: qsTr("New combination — click here and press keys")
                         selectByMouse: true
+                        activeFocusOnTab: true
+                        onTextChanged: updateReassignConflict()
+
+                        // Let the user record a combination by pressing keys here too.
+                        Keys.onPressed: function (event) {
+                            let parts = []
+                            const mods = event.modifiers
+                            if (mods & Qt.MetaModifier) parts.push("SUPER")
+                            if (mods & Qt.ShiftModifier) parts.push("SHIFT")
+                            if (mods & Qt.ControlModifier) parts.push("CTRL")
+                            if (mods & Qt.AltModifier) parts.push("ALT")
+                            const k = keyToken(event.key)
+                            if (k) parts.push(k)
+                            if (parts.length >= 2) {
+                                const order = ["SUPER", "SHIFT", "CTRL", "ALT"]
+                                const modParts = parts.filter(p => order.indexOf(p) >= 0).sort((a,b) => order.indexOf(a)-order.indexOf(b))
+                                const keyPart = parts.find(p => order.indexOf(p) < 0)
+                                const combo = modParts.join(" + ") + (keyPart ? " + " + keyPart : "")
+                                text = combo
+                                updateReassignConflict()
+                            }
+                            event.accepted = true
+                        }
+                    }
+                    Label {
+                        id: reassignConflictLabel
+                        visible: false
+                        color: "#f7768e"
+                        font.pixelSize: 11
+                        Layout.fillWidth: true
                     }
                     RowLayout {
                         SecondaryButton {
@@ -902,6 +953,7 @@ ApplicationWindow {
                 }
 
                 RowLayout {
+                    visible: !reassignSection.visible
                     Layout.alignment: Qt.AlignRight
                     spacing: 8
                     SecondaryButton { text: qsTr("Cancel"); onClicked: dlgOverlay.close() }
