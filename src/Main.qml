@@ -827,27 +827,47 @@ ApplicationWindow {
                             Layout.preferredWidth: 72
                             horizontalAlignment: Text.AlignRight
                         }
-                        Button {
-                            flat: true
+                        Item {
                             implicitWidth: 32
                             implicitHeight: 32
-                            icon.name: "dialog-ok"
-                            icon.color: modelData.active ? "#9ece6a" : "#7a7f95"
-                            ToolTip.visible: hovered
+                            Image {
+                                anchors.centerIn: parent
+                                source: modelData.active ? "qrc:/icons/check-active.svg" : "qrc:/icons/check.svg"
+                                width: 22
+                                height: 22
+                                fillMode: Image.PreserveAspectFit
+                            }
+                            ToolTip.visible: activateMouse.containsMouse
                             ToolTip.text: qsTr("Activate")
                             ToolTip.delay: 200
-                            onClicked: backend.loadProfile(modelData.name)
+                            MouseArea {
+                                id: activateMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.loadProfile(modelData.name)
+                            }
                         }
-                        Button {
-                            flat: true
+                        Item {
                             implicitWidth: 32
                             implicitHeight: 32
-                            icon.name: "user-trash"
-                            icon.color: "#f7768e"
-                            ToolTip.visible: hovered
+                            Image {
+                                anchors.centerIn: parent
+                                source: "qrc:/icons/trash.svg"
+                                width: 22
+                                height: 22
+                                fillMode: Image.PreserveAspectFit
+                            }
+                            ToolTip.visible: deleteMouse.containsMouse
                             ToolTip.text: qsTr("Delete")
                             ToolTip.delay: 200
-                            onClicked: backend.deleteProfile(modelData.name)
+                            MouseArea {
+                                id: deleteMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.deleteProfile(modelData.name)
+                            }
                         }
                     }
                 }

@@ -3,6 +3,9 @@
         <file alias="Main.qml">Main.qml</file>
         <file alias="SecondaryButton.qml">SecondaryButton.qml</file>
         <file alias="PrimaryButton.qml">PrimaryButton.qml</file>
+        <file alias="icons/check.svg">icons/check.svg</file>
+        <file alias="icons/check-active.svg">icons/check-active.svg</file>
+        <file alias="icons/trash.svg">icons/trash.svg</file>
         <file alias="i18n/ar.json">i18n/ar.json</file>
         <file alias="i18n/bg.json">i18n/bg.json</file>
         <file alias="i18n/bn.json">i18n/bn.json</file>
