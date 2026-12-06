@@ -6,10 +6,38 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QUrl>
+#include <QDir>
+#include <QProcess>
+#include <QProcessEnvironment>
+
+#include <unistd.h>
 
 #include "backend.h"
 #include "theme.h"
 #include "translator.h"
+
+// Spawn a detached watchdog that resets the recording submap when omakey exits.
+// This is the only way to cover SIGKILL/crash, where neither aboutToQuit nor a
+// signal handler can run; without it a killed omakey would leave every hotkey
+// disabled (the recording submap suppresses all global binds).
+static void spawnWatchdog() {
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    QString sig = env.value("HYPRLAND_INSTANCE_SIGNATURE");
+    if (sig.isEmpty()) {
+        const QDir run(QString("/run/user/%1/hypr").arg(getuid()));
+        if (run.exists()) {
+            const auto inst = run.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Time);
+            if (!inst.isEmpty())
+                sig = inst.first().fileName();
+        }
+    }
+    const QString cmd = QStringLiteral(
+        "while kill -0 %1 2>/dev/null; do sleep 0.5; done; "
+        "HYPRLAND_INSTANCE_SIGNATURE='%2' hyprctl dispatch \"hl.dsp.submap('reset')\"")
+                            .arg(QCoreApplication::applicationPid())
+                            .arg(sig);
+    QProcess::startDetached("/bin/sh", {QStringLiteral("-c"), cmd});
+}
 
 int main(int argc, char *argv[]) {
     // Headless profile switch: a keybinding runs "omakey --cycle-profile" to
@@ -41,11 +69,13 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
-    // If the app closes while recording, leave the recording submap so the
-    // user's normal keybindings come back.
+    // Fast path: a normal close leaves the recording submap immediately.
     QObject::connect(&app, &QGuiApplication::aboutToQuit, &backend, [&backend]() {
         backend.stopRecording();
     });
+
+    // Fallback: any abrupt exit (SIGKILL, crash) is covered by the watchdog.
+    spawnWatchdog();
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
