@@ -696,11 +696,10 @@ ApplicationWindow {
                                 anchors.rightMargin: 10
                                 spacing: 10
                                 Image {
-                                    source: selectedAppIcon.length ? "file://" + selectedAppIcon : ""
+                                    source: selectedAppIcon.length ? "file://" + selectedAppIcon : "qrc:/icons/app-generic.svg"
                                     width: 26
                                     height: 26
                                     fillMode: Image.PreserveAspectFit
-                                    visible: selectedAppIcon.length > 0
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
@@ -754,20 +753,22 @@ ApplicationWindow {
                                     anchors.rightMargin: 10
                                     spacing: 8
                                     Image {
-                                        source: modelData.icon.length ? "file://" + modelData.icon : ""
+                                        source: modelData.icon.length ? "file://" + modelData.icon : "qrc:/icons/app-generic.svg"
                                         width: 22
                                         height: 22
                                         fillMode: Image.PreserveAspectFit
-                                        visible: modelData.icon.length > 0
                                     }
                                     Label {
                                         text: modelData.name
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 60
                                         color: "#c0caf5"
                                     }
                                     Label {
                                         text: modelData.id
+                                        elide: Text.ElideMiddle
+                                        Layout.maximumWidth: 120
                                         color: "#565f89"
                                         font.family: "monospace"
                                         font.pixelSize: 11
