@@ -728,6 +728,8 @@ QString Backend::generateBlock(const QVariantList &overrides) {
                 lines << "o.bind(\"" + combo + "\", " + desc + ", { launch = \"" + luaString(value) + "\" })";
             else if (actionType == "cycle-profile")
                 lines << "o.bind(\"" + combo + "\", " + desc + ", \"omakey --cycle-profile\")";
+            else if (actionType == "lua")
+                lines << "o.bind(\"" + combo + "\", " + desc + ", " + value + ")";
             else
                 lines << "o.bind(\"" + combo + "\", " + desc + ", \"" + luaString(value) + "\")";
         } else if (type == "unbind") {

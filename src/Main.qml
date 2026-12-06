@@ -321,9 +321,14 @@ ApplicationWindow {
             const editingUnbind = dlgEditIndex >= 0 && dlgEditIndex < backend.overrides.length &&
                                    backend.overrides[dlgEditIndex].type === "unbind"
             if (editingUnbind) {
-                let value = dlgKind === "exec" ? dlgArg : ""
-                entry = { type: "add", new_combo: newCombo, description: description,
-                          action_type: "cmd", action_value: value }
+                if (dlgKind === "lua") {
+                    entry = { type: "add", new_combo: newCombo, description: description,
+                              action_type: "lua", action_value: dlgArg }
+                } else {
+                    let value = dlgKind === "exec" ? dlgArg : ""
+                    entry = { type: "add", new_combo: newCombo, description: description,
+                              action_type: "cmd", action_value: value }
+                }
             } else {
                 entry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
                           description: description, kind: dlgKind, arg: dlgArg }
