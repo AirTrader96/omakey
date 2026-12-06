@@ -111,10 +111,6 @@ ApplicationWindow {
     property var appMatches: []
     property string selectedAppId: ""
     property string selectedAppName: ""
-    property string reassignOldCombo: ""
-    property string reassignDesc: ""
-    property string reassignKind: ""
-    property string reassignArg: ""
 
     function resolveAppSelection(id) {
         selectedAppId = id
@@ -176,8 +172,6 @@ ApplicationWindow {
         comboInput.text = b.canon
         comboInput.enabled = true
         descField.text = b.description
-        reassignSection.visible = false
-        reassignComboField.text = ""
         dialogTitle.text = qsTr("Rebind keybinding")
         dlgOverlay.open()
     }
@@ -201,8 +195,6 @@ ApplicationWindow {
         comboInput.enabled = true
         descField.text = ""
         recorderCombo = ""
-        reassignSection.visible = false
-        reassignComboField.text = ""
         dialogTitle.text = qsTr("New binding")
         dlgOverlay.open()
     }
@@ -241,8 +233,6 @@ ApplicationWindow {
             comboInput.enabled = true
             dialogTitle.text = qsTr("New binding")
         }
-        reassignSection.visible = false
-        reassignComboField.text = ""
         dlgOverlay.open()
     }
 
@@ -268,21 +258,6 @@ ApplicationWindow {
         }
     }
 
-    function updateReassignConflict() {
-        const combo = reassignComboField.text.trim()
-        if (!combo || !hasKey(combo)) {
-            reassignConflictLabel.visible = false
-            return
-        }
-        const hit = backend.conflictFor(combo, reassignOldCombo)
-        if (hit) {
-            reassignConflictLabel.text = qsTr("Conflict: %1").arg(hit)
-            reassignConflictLabel.visible = true
-        } else {
-            reassignConflictLabel.visible = false
-        }
-    }
-
     function hasKey(combo) {
         const mods = ["SUPER", "SHIFT", "CTRL", "ALT", "CONTROL"]
         const parts = String(combo || "").split(/[\s+]+/).filter(s => s && mods.indexOf(s.toUpperCase()) < 0)
@@ -303,19 +278,11 @@ ApplicationWindow {
         // another profile — because updateConflict only updates the label.
         const conflictHit = backend.conflictFor(newCombo, dlgMode === "rebind" ? dlgOldCombo : "")
         if (conflictHit) {
-            conflictLabel.text = qsTr("Conflict: %1").arg(conflictHit)
-            conflictLabel.color = "#e0af68"
-            conflictLabel.visible = true
-            reassignSection.visible = true
+            // Auto-unbind the displaced function so the new combo can be taken.
             const info = backend.conflictInfo(newCombo)
-            reassignOldCombo = (info && info.old_combo) ? info.old_combo : ""
-            reassignDesc = (info && info.description) ? info.description : conflictHit
-            reassignKind = (info && info.kind) ? info.kind : ""
-            reassignArg = (info && info.arg) ? info.arg : ""
-            // Move focus to the reassign field so key presses go there.
-            recorder.forceActiveFocus()
-            reassignRecorder.forceActiveFocus()
-            return
+            if (info && info.old_combo) {
+                backend.saveOverride({ type: "unbind", old_combo: info.old_combo }, -1)
+            }
         }
         let entry = {}
         if (dlgMode === "rebind") {
@@ -337,49 +304,6 @@ ApplicationWindow {
         }
         dlgOverlay.close()
         backend.saveOverride(entry, dlgEditIndex)
-    }
-
-    function saveReassign() {
-        // Save the new binding (the one taking over the combo).
-        const newCombo = (recorderCombo.length ? recorderCombo : comboInput.text.trim()).trim()
-        const description = descField.text.trim()
-        let entry = {}
-        if (dlgMode === "rebind") {
-            entry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
-                      description: description, kind: dlgKind, arg: dlgArg }
-        } else {
-            let value = ""
-            if (dlgActionType !== "cycle-profile")
-                value = (dlgActionType === "launch") ? dlgActionValue : actionValueField.text.trim()
-            entry = { type: "add", new_combo: newCombo, description: description,
-                      action_type: dlgActionType, action_value: value }
-        }
-        // Save the displaced binding: either unbind it or rebind to the replacement combo.
-        const replaceCombo = reassignComboField.text.trim()
-        if (replaceCombo && hasKey(replaceCombo)) {
-            // Don't allow the replacement to conflict with yet another binding.
-            if (backend.conflictFor(replaceCombo, reassignOldCombo)) {
-                reassignConflictLabel.text = qsTr("Conflict: %1").arg(backend.conflictFor(replaceCombo, reassignOldCombo))
-                reassignConflictLabel.visible = true
-                return
-            }
-            let replaceEntry = {
-                type: "rebind",
-                old_combo: reassignOldCombo,
-                new_combo: replaceCombo,
-                description: reassignDesc,
-                kind: reassignKind,
-                arg: reassignArg
-            }
-            backend.saveOverride(replaceEntry, -1)
-        } else {
-            // No replacement — just unbind the old one.
-            backend.saveOverride({ type: "unbind", old_combo: reassignOldCombo }, -1)
-        }
-        backend.saveOverride(entry, dlgEditIndex)
-        reassignSection.visible = false
-        conflictLabel.visible = false
-        dlgOverlay.close()
     }
 
     // ---- window body -----------------------------------------------------
@@ -762,87 +686,6 @@ ApplicationWindow {
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
                 }
-
-                ColumnLayout {
-                    id: reassignSection
-                    visible: false
-                    spacing: 6
-                    Layout.fillWidth: true
-                    Label {
-                        text: qsTr("Assign a new combination for") + " \"" + reassignDesc + "\"" + " — " + qsTr("or leave empty to unbind it")
-                        color: "#e0af68"
-                        font.pixelSize: 12
-                        wrapMode: Text.Wrap
-                        Layout.fillWidth: true
-                    }
-                    Rectangle {
-                        id: reassignRecorder
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 42
-                        radius: Math.min(4, theme.radius)
-                        color: "#111118"
-                        border.color: reassignRecorder.activeFocus ? theme.accent : "#292e42"
-                        border.width: 2
-                        focus: true
-                        activeFocusOnTab: true
-
-                        Label {
-                            anchors.centerIn: parent
-                            text: reassignComboField.text.length ? reassignComboField.text : qsTr("Click and press keys to record")
-                            color: reassignComboField.text.length ? "#e0af68" : "#565f89"
-                            font.family: reassignComboField.text.length ? "monospace" : ""
-                        }
-
-                        MouseArea { anchors.fill: parent; onClicked: reassignRecorder.forceActiveFocus() }
-
-                        Keys.onPressed: function (event) {
-                            event.accepted = true
-                            let parts = []
-                            const mods = event.modifiers
-                            if (mods & Qt.MetaModifier) parts.push("SUPER")
-                            if (mods & Qt.ShiftModifier) parts.push("SHIFT")
-                            if (mods & Qt.ControlModifier) parts.push("CTRL")
-                            if (mods & Qt.AltModifier) parts.push("ALT")
-                            const k = keyToken(event.key)
-                            if (k) parts.push(k)
-                            if (parts.length >= 2) {
-                                const order = ["SUPER", "SHIFT", "CTRL", "ALT"]
-                                const modParts = parts.filter(p => order.indexOf(p) >= 0).sort((a,b) => order.indexOf(a)-order.indexOf(b))
-                                const keyPart = parts.find(p => order.indexOf(p) < 0)
-                                reassignComboField.text = modParts.join(" + ") + (keyPart ? " + " + keyPart : "")
-                                updateReassignConflict()
-                            }
-                        }
-                    }
-                    TextField {
-                        id: reassignComboField
-                        visible: false
-                        Layout.fillWidth: true
-                        onTextChanged: updateReassignConflict()
-                    }
-                    Label {
-                        id: reassignConflictLabel
-                        visible: false
-                        color: "#f7768e"
-                        font.pixelSize: 11
-                        Layout.fillWidth: true
-                    }
-                    RowLayout {
-                        SecondaryButton {
-                            text: qsTr("Cancel")
-                            onClicked: {
-                                reassignSection.visible = false
-                                conflictLabel.visible = false
-                                recorder.forceActiveFocus()
-                            }
-                        }
-                        PrimaryButton {
-                            text: qsTr("Save and reassign")
-                            onClicked: saveReassign()
-                        }
-                    }
-                }
-
                 ColumnLayout {
                     visible: dlgMode === "add"
                     spacing: 8
@@ -973,7 +816,7 @@ ApplicationWindow {
                 }
 
                 RowLayout {
-                    visible: !reassignSection.visible
+                    
                     Layout.alignment: Qt.AlignRight
                     spacing: 8
                     SecondaryButton { text: qsTr("Cancel"); onClicked: dlgOverlay.close() }
