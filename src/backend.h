@@ -47,6 +47,8 @@ public:
     Q_INVOKABLE void loadProfile(const QString &name);
     Q_INVOKABLE void deleteProfile(const QString &name);
     Q_INVOKABLE void cycleProfile();
+    Q_INVOKABLE void startRecording();
+    Q_INVOKABLE void stopRecording();
 
     static int cycleProfileHeadless();
 
@@ -75,6 +77,7 @@ private:
     void loadState();
     void loadApps();
     void loadProfiles();
+    void ensureManagedBlock();
     void writeProfiles();
     bool applyOverrides(const QVariantList &overrides, QString *error);
     void notify(const QString &title, const QString &body);

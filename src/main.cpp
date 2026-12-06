@@ -41,6 +41,11 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    // If the app closes while recording, leave the recording submap so the
+    // user's normal keybindings come back.
+    QObject::connect(&app, &QGuiApplication::aboutToQuit, &backend, [&backend]() {
+        backend.stopRecording();
+    });
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

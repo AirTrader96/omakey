@@ -453,8 +453,8 @@ ApplicationWindow {
         visible: false
         z: 10
 
-        function open() { visible = true; recorder.forceActiveFocus() }
-        function close() { visible = false }
+        function open() { visible = true; recorder.forceActiveFocus(); backend.startRecording() }
+        function close() { visible = false; backend.stopRecording() }
 
         MouseArea { anchors.fill: parent; onClicked: dlgOverlay.close() }
 

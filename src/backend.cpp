@@ -105,6 +105,21 @@ Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject 
     loadState();
     loadApps();
     loadProfiles();
+    ensureManagedBlock();
+}
+
+// Make sure the managed block (which registers the recording submap) exists in
+// bindings.lua even before the user's first save, so recording works right away.
+void Backend::ensureManagedBlock() {
+    QFile f(m_bindingsFile);
+    if (!f.open(QIODevice::ReadOnly))
+        return;
+    const bool hasBlock = QString::fromUtf8(f.readAll()).contains("-- omakey:begin");
+    f.close();
+    if (hasBlock)
+        return;
+    QString error;
+    writeBlockAndReload(&error);
 }
 
 void Backend::loadApps() {
@@ -400,6 +415,23 @@ int Backend::cycleProfileHeadless() {
     return 0;
 }
 
+// Enter the recording submap so Hyprland stops firing its global binds and
+// passes the keys to omakey while a combination is being captured. The submap
+// is registered by the managed block in bindings.lua.
+void Backend::startRecording() {
+    QProcess p;
+    p.setProcessEnvironment(backendEnv());
+    p.start("hyprctl", {"dispatch", "hl.dsp.submap('omakey_recording')"});
+    p.waitForFinished(2000);
+}
+
+void Backend::stopRecording() {
+    QProcess p;
+    p.setProcessEnvironment(backendEnv());
+    p.start("hyprctl", {"dispatch", "hl.dsp.submap('reset')"});
+    p.waitForFinished(2000);
+}
+
 // ---- combo normalization ------------------------------------------------
 
 QString Backend::normalizeKey(const QString &key) {
@@ -565,6 +597,12 @@ QVariantList Backend::parseRecords(const QString &text) {
 QString Backend::generateBlock(const QVariantList &overrides) {
     QStringList lines;
     lines << "-- omakey:begin (managed by omakey — do not edit)";
+    // The recording submap: while omakey is capturing a combination, it enters
+    // this submap so Hyprland stops firing its global binds and passes the keys
+    // to the app. The one bind is the emergency exit back to the default submap.
+    lines << "hl.define_submap(\"omakey_recording\", function()";
+    lines << "  hl.bind(\"SUPER + SHIFT + CTRL + ALT + F12\", hl.dsp.submap(\"reset\"))";
+    lines << "end)";
     for (const QVariant &v : overrides) {
         const QVariantMap o = v.toMap();
         const QString type = o.value("type").toString();
@@ -681,30 +719,21 @@ bool Backend::writeBlockAndReload(QString *error) {
     const int ei = content.indexOf(endMarker);
 
     QString updated;
-    if (m_overrides.isEmpty()) {
-        if (si >= 0 && ei > si) {
-            updated = content.left(si);
-            QString tail = content.mid(ei + endMarker.length());
-            if (tail.startsWith('\n'))
-                tail.remove(0, 1);
-            updated += tail;
-        } else {
-            updated = content;
-        }
+    // The block always carries the recording submap, so it stays even when the
+    // user resets all overrides; otherwise recording a new combination would
+    // fail until the next save.
+    if (si >= 0 && ei > si) {
+        updated = content.left(si);
+        updated += block;
+        QString tail = content.mid(ei + endMarker.length());
+        if (tail.startsWith('\n'))
+            tail.remove(0, 1);
+        updated += tail;
     } else {
-        if (si >= 0 && ei > si) {
-            updated = content.left(si);
-            updated += block;
-            QString tail = content.mid(ei + endMarker.length());
-            if (tail.startsWith('\n'))
-                tail.remove(0, 1);
-            updated += tail;
-        } else {
-            updated = content;
-            if (!updated.isEmpty() && !updated.endsWith('\n'))
-                updated += '\n';
-            updated += '\n' + block;
-        }
+        updated = content;
+        if (!updated.isEmpty() && !updated.endsWith('\n'))
+            updated += '\n';
+        updated += '\n' + block;
     }
 
     // Backup before touching anything, then write atomically beside the file
