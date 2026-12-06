@@ -315,8 +315,19 @@ ApplicationWindow {
         }
         let entry = {}
         if (dlgMode === "rebind") {
-            entry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
-                      description: description, kind: dlgKind, arg: dlgArg }
+            // When editing a previously unbound entry, don't create a rebind
+            // (which generates hl.unbind for the old combo that is now used by
+            // another function). Save as a plain add instead.
+            const editingUnbind = dlgEditIndex >= 0 && dlgEditIndex < backend.overrides.length &&
+                                   backend.overrides[dlgEditIndex].type === "unbind"
+            if (editingUnbind) {
+                let value = dlgKind === "exec" ? dlgArg : ""
+                entry = { type: "add", new_combo: newCombo, description: description,
+                          action_type: "cmd", action_value: value }
+            } else {
+                entry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
+                          description: description, kind: dlgKind, arg: dlgArg }
+            }
         } else {
             let value = ""
             if (dlgActionType !== "cycle-profile") {
