@@ -697,12 +697,6 @@ QString Backend::generateBlock(const QVariantList &overrides) {
             const QString desc = description.isEmpty() ? "nil" : "\"" + luaString(description) + "\"";
             if (actionType == "launch")
                 lines << "o.bind(\"" + combo + "\", " + desc + ", { launch = \"" + luaString(value) + "\" })";
-            else if (actionType == "menu")
-                lines << "o.bind(\"" + combo + "\", " + desc + ", { menu = \"" + luaString(value) + "\" })";
-            else if (actionType == "panel")
-                lines << "o.bind(\"" + combo + "\", " + desc + ", { panel = \"" + luaString(value) + "\" })";
-            else if (actionType == "toggle")
-                lines << "o.bind_toggle(\"" + combo + "\", " + desc + ", \"" + luaString(value) + "\")";
             else if (actionType == "cycle-profile")
                 lines << "o.bind(\"" + combo + "\", " + desc + ", \"omakey --cycle-profile\")";
             else

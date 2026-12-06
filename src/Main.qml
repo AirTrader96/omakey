@@ -222,7 +222,7 @@ ApplicationWindow {
             dlgOldCombo = ""
             dlgActionType = o.action_type
             dlgActionValue = o.action_value
-            const addVals = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"]
+            const addVals = ["launch", "cmd", "cycle-profile"]
             actionTypeBox.currentIndex = Math.max(0, addVals.indexOf(o.action_type))
             actionValueField.text = o.action_value
             resolveAppSelection(o.action_type === "launch" ? o.action_value : "")
@@ -666,10 +666,10 @@ ApplicationWindow {
                     ComboBox {
                         id: actionTypeBox
                         Layout.fillWidth: true
-                        model: [ qsTr("Launch app"), qsTr("Run command"), qsTr("Open menu route"), qsTr("Toggle panel"), qsTr("Omarchy toggle"), qsTr("Switch profile") ]
-                        onActivated: dlgActionType = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"][currentIndex]
+                        model: [ qsTr("Launch app"), qsTr("Run command"), qsTr("Switch profile") ]
+                        onActivated: dlgActionType = ["launch", "cmd", "cycle-profile"][currentIndex]
                         Component.onCompleted: {
-                            const vals = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"]
+                            const vals = ["launch", "cmd", "cycle-profile"]
                             currentIndex = Math.max(0, vals.indexOf(dlgActionType))
                         }
                     }
