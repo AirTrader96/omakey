@@ -17,6 +17,12 @@ ApplicationWindow {
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
 
+    // Safety net: recording disables all global binds via a Hyprland submap.
+    // If the window ever loses focus while recording, leave the submap so the
+    // user's normal keybindings are never left disabled.
+    onActiveChanged: { if (!active) backend.stopRecording() }
+    onClosing: backend.stopRecording()
+
     property string activeTab: "all"
     property var rows: []
     property bool helpVisible: false
