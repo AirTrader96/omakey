@@ -133,7 +133,10 @@ ApplicationWindow {
         for (let i = 0; i < backend.apps.length; i++) {
             const a = backend.apps[i]
             const hay = (a.name + " " + a.id).toLowerCase()
-            if (hay.indexOf(q) >= 0) { arr.push(a); if (arr.length >= 12) break }
+            if (hay.indexOf(q) >= 0) {
+                arr.push(a)
+                if (q.length > 0 && arr.length >= 30) break  // limited only while filtering
+            }
         }
         appMatches = arr
     }
@@ -716,7 +719,7 @@ ApplicationWindow {
                             objectName: "appSuggest"
                             visible: appMatches.length > 0
                             Layout.fillWidth: true
-                            Layout.preferredHeight: Math.min(150, appMatches.length * 42 + 4)
+                            Layout.preferredHeight: Math.min(320, appMatches.length * 40 + 4)
                             clip: true
                             model: appMatches
                             spacing: 2
