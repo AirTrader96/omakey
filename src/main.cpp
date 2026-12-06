@@ -12,6 +12,17 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    // Headless profile switch: a keybinding runs "omakey --cycle-profile" to
+    // rotate to the next saved profile and show a notification, without opening
+    // the window.
+    for (int i = 1; i < argc; ++i) {
+        if (QByteArray(argv[i]) == "--cycle-profile") {
+            qputenv("QT_QPA_PLATFORM", "offscreen");
+            QGuiApplication app(argc, argv);
+            return Backend::cycleProfileHeadless();
+        }
+    }
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("omakey");
     app.setApplicationVersion("0.1.0");

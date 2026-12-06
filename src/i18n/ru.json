@@ -46,5 +46,13 @@
   "Error: %1": "Ошибка: %1",
   "Cannot write %1": "Не удалось записать %1",
   "Cannot replace %1": "Не удалось заменить %1",
+  "Profiles": "Профили",
+  "Switch profile": "Переключить профиль",
+  "Profile name": "Имя профиля",
+  "Save current": "Сохранить текущий",
+  "Activate": "Активировать",
+  "Profile saved: %1": "Профиль сохранён: %1",
+  "Profile switched: %1": "Профиль переключён: %1",
+  "No other profile to switch to": "Нет других профилей для переключения",
   "%n bindings": { "one": "%n бинд", "few": "%n бинда", "many": "%n биндов", "other": "%n бинда" }
 }

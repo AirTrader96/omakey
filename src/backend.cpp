@@ -30,10 +30,50 @@ static QProcessEnvironment backendEnv() {
     return env;
 }
 
+// The Omarchy language code, read the same way the Translator reads it.
+static QString desktopLanguage() {
+    QFile f(QDir::homePath() + "/.config/omarchy/language");
+    if (f.open(QIODevice::ReadOnly)) {
+        const QString code = QString::fromUtf8(f.readLine()).trimmed();
+        static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
+        if (valid.match(code).hasMatch())
+            return code;
+    }
+    return "en";
+}
+
+// Resolve an icon theme name to an actual file, so QML can show it.
+static QString resolveIconPath(const QString &name) {
+    if (name.isEmpty())
+        return QString();
+    if (name.startsWith('/'))
+        return name;
+    const QStringList exts{"svg", "png", "xpm"};
+    const QStringList sizes{"scalable", "256x256", "128x128", "96x96", "64x64", "48x48",
+                            "32x32", "24x24", "22x22", "16x16"};
+    const QStringList roots{QDir::homePath() + "/.local/share/icons/hicolor", "/usr/share/icons/hicolor"};
+    for (const QString &root : roots) {
+        for (const QString &size : sizes) {
+            for (const QString &ext : exts) {
+                const QString p = root + "/" + size + "/apps/" + name + "." + ext;
+                if (QFileInfo::exists(p))
+                    return p;
+            }
+        }
+    }
+    for (const QString &ext : exts) {
+        const QString p = "/usr/share/pixmaps/" + name + "." + ext;
+        if (QFileInfo::exists(p))
+            return p;
+    }
+    return QString();
+}
+
 Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject *parent)
     : QObject(parent),
       m_bindingsFile(bindingsFile.isEmpty() ? QDir::homePath() + "/.config/hypr/bindings.lua" : bindingsFile),
-      m_stateFile(stateFile.isEmpty() ? QDir::homePath() + "/.local/state/omakey/overrides.json" : stateFile) {
+      m_stateFile(stateFile.isEmpty() ? QDir::homePath() + "/.local/state/omakey/overrides.json" : stateFile),
+      m_profilesFile(QDir::homePath() + "/.local/state/omakey/profiles.json") {
     m_menuProcess.setProcessEnvironment(backendEnv());
     m_menuTimeout.setSingleShot(true);
     m_menuTimeout.setInterval(20000);
@@ -63,6 +103,58 @@ Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject 
     });
 
     loadState();
+    loadApps();
+    loadProfiles();
+}
+
+void Backend::loadApps() {
+    const QString lang = desktopLanguage();
+    const QStringList dirs{QDir::homePath() + "/.local/share/applications", "/usr/share/applications"};
+    QStringList seen;
+    for (const QString &dir : dirs) {
+        QDir d(dir);
+        const auto entries = d.entryInfoList({"*.desktop"}, QDir::Files, QDir::Name);
+        for (const QFileInfo &fi : entries) {
+            const QString id = fi.completeBaseName();
+            if (seen.contains(id))
+                continue;
+            seen.append(id);
+
+            QFile f(fi.absoluteFilePath());
+            if (!f.open(QIODevice::ReadOnly))
+                continue;
+            const QStringList lines = QString::fromUtf8(f.readAll()).split('\n');
+            QString name, fallbackName, icon;
+            bool hidden = false;
+            const QString localizedKey = "Name[" + lang + "]=";
+            for (QString line : lines) {
+                line = line.trimmed();
+                if (line.startsWith("NoDisplay=true") || line.startsWith("Hidden=true")) { hidden = true; break; }
+                if (line.startsWith("Name="))
+                    fallbackName = line.mid(5);
+                else if (line.startsWith(localizedKey))
+                    name = line.mid(localizedKey.size());
+                else if (line.startsWith("Icon="))
+                    icon = line.mid(5);
+            }
+            if (hidden)
+                continue;
+            if (name.isEmpty())
+                name = fallbackName;
+            if (name.isEmpty())
+                continue;
+
+            QVariantMap m;
+            m.insert("id", id);
+            m.insert("name", name);
+            m.insert("icon", resolveIconPath(icon));
+            m_apps.append(m);
+        }
+    }
+    std::sort(m_apps.begin(), m_apps.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value("name").toString().compare(b.toMap().value("name").toString(), Qt::CaseInsensitive) < 0;
+    });
+    emit appsChanged();
 }
 
 void Backend::scheduleReload() {
@@ -159,6 +251,153 @@ void Backend::writeStateJson() {
     tmp.close();
     QFile::remove(m_stateFile);
     QFile::rename(tmp.fileName(), m_stateFile);
+}
+
+// ---- profiles -----------------------------------------------------------
+
+QVariantList Backend::profiles() const {
+    QVariantList view;
+    for (const QVariant &v : m_profiles) {
+        const QVariantMap p = v.toMap();
+        QVariantMap item;
+        item.insert("name", p.value("name").toString());
+        item.insert("count", p.value("overrides").toList().size());
+        item.insert("active", p.value("name").toString() == m_activeProfile);
+        view.append(item);
+    }
+    return view;
+}
+
+void Backend::loadProfiles() {
+    QFile f(m_profilesFile);
+    if (!f.open(QIODevice::ReadOnly)) {
+        emit profilesChanged();
+        return;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (doc.isObject()) {
+        m_activeProfile = doc.object().value("active").toString();
+        m_profiles = doc.object().value("profiles").toArray().toVariantList();
+    }
+    emit profilesChanged();
+}
+
+void Backend::writeProfiles() {
+    QDir().mkpath(QFileInfo(m_profilesFile).absolutePath());
+    QJsonObject root;
+    root.insert("active", m_activeProfile);
+    QJsonArray arr;
+    for (const QVariant &v : m_profiles) {
+        const QVariantMap p = v.toMap();
+        QJsonObject o;
+        o.insert("name", p.value("name").toString());
+        o.insert("overrides", QJsonArray::fromVariantList(p.value("overrides").toList()));
+        arr.append(o);
+    }
+    root.insert("profiles", arr);
+
+    QFile tmp(m_profilesFile + ".tmp");
+    if (!tmp.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return;
+    tmp.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    tmp.close();
+    QFile::remove(m_profilesFile);
+    QFile::rename(tmp.fileName(), m_profilesFile);
+}
+
+void Backend::notify(const QString &title, const QString &body) {
+    QProcess p;
+    p.setProcessEnvironment(backendEnv());
+    p.start("notify-send", {"--app-name=omakey", title, body});
+    p.waitForFinished(2000);
+}
+
+bool Backend::applyOverrides(const QVariantList &overrides, QString *error) {
+    m_overrides = overrides;
+    if (!writeBlockAndReload(error))
+        return false;
+    writeStateJson();
+    emit overridesChanged();
+    return true;
+}
+
+void Backend::saveProfile(const QString &name) {
+    if (name.trimmed().isEmpty())
+        return;
+    QVariantMap profile;
+    profile.insert("name", name);
+    profile.insert("overrides", m_overrides);
+
+    bool replaced = false;
+    for (int i = 0; i < m_profiles.size(); ++i) {
+        if (m_profiles[i].toMap().value("name").toString() == name) {
+            m_profiles[i] = profile;
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced)
+        m_profiles.append(profile);
+    m_activeProfile = name;
+    writeProfiles();
+    emit profilesChanged();
+    notify("omakey", tr("Profile saved: %1").arg(name));
+}
+
+void Backend::loadProfile(const QString &name) {
+    for (const QVariant &v : m_profiles) {
+        const QVariantMap p = v.toMap();
+        if (p.value("name").toString() == name) {
+            QString error;
+            if (applyOverrides(p.value("overrides").toList(), &error)) {
+                m_activeProfile = name;
+                writeProfiles();
+                emit profilesChanged();
+                notify("omakey", tr("Profile switched: %1").arg(name));
+                scheduleReload();
+            } else {
+                setStatus(tr("Error: %1").arg(error));
+            }
+            return;
+        }
+    }
+}
+
+void Backend::deleteProfile(const QString &name) {
+    for (int i = 0; i < m_profiles.size(); ++i) {
+        if (m_profiles[i].toMap().value("name").toString() == name) {
+            m_profiles.removeAt(i);
+            if (m_activeProfile == name)
+                m_activeProfile.clear();
+            writeProfiles();
+            emit profilesChanged();
+            return;
+        }
+    }
+}
+
+void Backend::cycleProfile() {
+    if (m_profiles.size() < 2) {
+        notify("omakey", tr("No other profile to switch to"));
+        return;
+    }
+    int idx = -1;
+    for (int i = 0; i < m_profiles.size(); ++i) {
+        if (m_profiles[i].toMap().value("name").toString() == m_activeProfile) {
+            idx = i;
+            break;
+        }
+    }
+    const int next = (idx + 1) % m_profiles.size();
+    loadProfile(m_profiles[next].toMap().value("name").toString());
+}
+
+int Backend::cycleProfileHeadless() {
+    Backend backend;
+    if (backend.m_profiles.size() < 2)
+        return 0;
+    backend.cycleProfile();
+    return 0;
 }
 
 // ---- combo normalization ------------------------------------------------
@@ -363,6 +602,8 @@ QString Backend::generateBlock(const QVariantList &overrides) {
                 lines << "o.bind(\"" + combo + "\", " + desc + ", { panel = \"" + luaString(value) + "\" })";
             else if (actionType == "toggle")
                 lines << "o.bind_toggle(\"" + combo + "\", " + desc + ", \"" + luaString(value) + "\")";
+            else if (actionType == "cycle-profile")
+                lines << "o.bind(\"" + combo + "\", " + desc + ", \"omakey --cycle-profile\")";
             else
                 lines << "o.bind(\"" + combo + "\", " + desc + ", \"" + luaString(value) + "\")";
         } else if (type == "unbind") {
@@ -542,11 +783,8 @@ bool Backend::writeBlockAndReload(QString *error) {
 void Backend::commit() {
     setBusy(true);
     QString error;
-    const bool ok = writeBlockAndReload(&error);
-    if (ok)
-        writeStateJson();
+    const bool ok = applyOverrides(m_overrides, &error);
     setStatus(ok ? tr("Changes applied") : tr("Error: %1").arg(error));
-    emit overridesChanged();
     setBusy(false);
     if (ok)
         scheduleReload();

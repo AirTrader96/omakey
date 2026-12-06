@@ -102,6 +102,18 @@ ApplicationWindow {
         rows = arr
     }
 
+    property var appMatches: []
+    function refreshAppMatches() {
+        const q = actionValueField.text.toLowerCase()
+        const arr = []
+        for (let i = 0; i < backend.apps.length; i++) {
+            const a = backend.apps[i]
+            const hay = (a.name + " " + a.id).toLowerCase()
+            if (hay.indexOf(q) >= 0) { arr.push(a); if (arr.length >= 8) break }
+        }
+        appMatches = arr
+    }
+
     Connections {
         target: backend
         function onBindingsChanged() { refreshRows() }
@@ -231,12 +243,15 @@ ApplicationWindow {
             entry = { type: "rebind", old_combo: dlg.oldCombo, new_combo: newCombo,
                       description: description, kind: dlg.kind, arg: dlg.arg }
         } else {
-            const value = actionValueField.text.trim()
-            if (!value) {
-                conflictLabel.text = qsTr("Enter a value")
-                conflictLabel.color = "#f7768e"
-                conflictLabel.visible = true
-                return
+            let value = ""
+            if (dlg.actionType !== "cycle-profile") {
+                value = actionValueField.text.trim()
+                if (!value) {
+                    conflictLabel.text = qsTr("Enter a value")
+                    conflictLabel.color = "#f7768e"
+                    conflictLabel.visible = true
+                    return
+                }
             }
             entry = { type: "add", new_combo: newCombo, description: description,
                       action_type: dlg.actionType, action_value: value }
@@ -299,6 +314,10 @@ ApplicationWindow {
                     onClicked: { activeTab = "changes"; refreshRows() }
                 }
                 Item { Layout.fillWidth: true }
+                SecondaryButton {
+                    text: qsTr("Profiles")
+                    onClicked: profilesPopup.open()
+                }
                 PrimaryButton {
                     text: qsTr("New binding")
                     onClicked: openAdd()
@@ -591,20 +610,73 @@ ApplicationWindow {
                     ComboBox {
                         id: actionTypeBox
                         Layout.fillWidth: true
-                        model: [ qsTr("Launch app"), qsTr("Run command"), qsTr("Open menu route"), qsTr("Toggle panel"), qsTr("Omarchy toggle") ]
-                        onActivated: dlg.actionType = ["launch", "cmd", "menu", "panel", "toggle"][currentIndex]
+                        model: [ qsTr("Launch app"), qsTr("Run command"), qsTr("Open menu route"), qsTr("Toggle panel"), qsTr("Omarchy toggle"), qsTr("Switch profile") ]
+                        onActivated: dlg.actionType = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"][currentIndex]
                         Component.onCompleted: {
-                            const vals = ["launch", "cmd", "menu", "panel", "toggle"]
+                            const vals = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"]
                             currentIndex = Math.max(0, vals.indexOf(dlg.actionType))
                         }
                     }
 
                     TextField {
                         id: actionValueField
+                        visible: dlg.actionType !== "cycle-profile"
                         Layout.fillWidth: true
                         placeholderText: qsTr("Value")
                         text: dlg.actionValue
                         selectByMouse: true
+                        onTextChanged: { dlg.actionValue = text; refreshAppMatches() }
+                    }
+
+                    ListView {
+                        id: appSuggest
+                        visible: dlg.mode === "add" && dlg.actionType === "launch" && appMatches.length > 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(220, appMatches.length * 40 + 4)
+                        clip: true
+                        model: appMatches
+                        spacing: 2
+                        ScrollBar.vertical: ScrollBar {}
+
+                        delegate: Rectangle {
+                            width: appSuggest.width
+                            height: 40
+                            radius: Math.min(4, theme.radius)
+                            color: appMouse.containsMouse ? "#24283b" : "#111118"
+                            border.color: "#1f2335"
+                            border.width: 1
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 8
+                                Image {
+                                    source: modelData.icon.length ? "file://" + modelData.icon : ""
+                                    width: 22
+                                    height: 22
+                                    fillMode: Image.PreserveAspectFit
+                                    visible: modelData.icon.length > 0
+                                }
+                                Label {
+                                    text: modelData.name
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                    color: "#c0caf5"
+                                }
+                                Label {
+                                    text: modelData.id
+                                    color: "#565f89"
+                                    font.family: "monospace"
+                                    font.pixelSize: 11
+                                }
+                            }
+                            MouseArea {
+                                id: appMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: { actionValueField.text = modelData.id; appMatches = [] }
+                            }
+                        }
                     }
                 }
 
@@ -687,6 +759,81 @@ ApplicationWindow {
                     text: qsTr("Reset all")
                     onClicked: { resetConfirm.close(); backend.resetAll() }
                 }
+            }
+        }
+    }
+
+    // ---- profiles ---------------------------------------------------------
+    Popup {
+        id: profilesPopup
+        x: (win.width - width) / 2
+        y: (win.height - height) / 2
+        modal: true
+        padding: 20
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        ColumnLayout {
+            spacing: 12
+            width: 420
+
+            Label { text: qsTr("Profiles"); font.pixelSize: 17; font.bold: true }
+
+            RowLayout {
+                TextField {
+                    id: profileNameField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Profile name")
+                    selectByMouse: true
+                }
+                PrimaryButton {
+                    text: qsTr("Save current")
+                    onClicked: { backend.saveProfile(profileNameField.text.trim()); profileNameField.text = "" }
+                }
+            }
+
+            ListView {
+                id: profilesList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(240, backend.profiles.length * 42 + 4)
+                clip: true
+                model: backend.profiles
+                spacing: 2
+                ScrollBar.vertical: ScrollBar {}
+
+                delegate: Rectangle {
+                    width: profilesList.width
+                    height: 40
+                    radius: Math.min(4, theme.radius)
+                    color: modelData.active ? "#30354f" : "#111118"
+                    border.color: "#1f2335"
+                    border.width: 1
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
+                        Label { text: modelData.name; Layout.fillWidth: true; color: "#c0caf5" }
+                        Label {
+                            text: modelData.count
+                            color: "#565f89"
+                            font.pixelSize: 11
+                        }
+                        SecondaryButton {
+                            text: qsTr("Activate")
+                            onClicked: backend.loadProfile(modelData.name)
+                        }
+                        SecondaryButton {
+                            text: qsTr("Delete")
+                            onClicked: backend.deleteProfile(modelData.name)
+                        }
+                    }
+                }
+            }
+
+            SecondaryButton {
+                text: qsTr("Close")
+                Layout.alignment: Qt.AlignRight
+                onClicked: profilesPopup.close()
             }
         }
     }

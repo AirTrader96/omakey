@@ -21,6 +21,9 @@ class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList bindings READ bindings NOTIFY bindingsChanged)
     Q_PROPERTY(QVariantList overrides READ overrides NOTIFY overridesChanged)
+    Q_PROPERTY(QVariantList apps READ apps NOTIFY appsChanged)
+    Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
+    Q_PROPERTY(QString activeProfile READ activeProfile NOTIFY profilesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
@@ -29,6 +32,9 @@ public:
 
     QVariantList bindings() const { return m_bindings; }
     QVariantList overrides() const { return m_overrides; }
+    QVariantList apps() const { return m_apps; }
+    QVariantList profiles() const;
+    QString activeProfile() const { return m_activeProfile; }
     QString status() const { return m_status; }
     bool busy() const { return m_busy; }
 
@@ -37,6 +43,12 @@ public:
     Q_INVOKABLE void saveOverride(const QVariantMap &entry, int index);
     Q_INVOKABLE void removeOverride(int index);
     Q_INVOKABLE void resetAll();
+    Q_INVOKABLE void saveProfile(const QString &name);
+    Q_INVOKABLE void loadProfile(const QString &name);
+    Q_INVOKABLE void deleteProfile(const QString &name);
+    Q_INVOKABLE void cycleProfile();
+
+    static int cycleProfileHeadless();
 
     // ---- testable pure helpers -------------------------------------------
     static QString normalizeCombo(const QString &combo);
@@ -54,11 +66,18 @@ public:
 signals:
     void bindingsChanged();
     void overridesChanged();
+    void appsChanged();
+    void profilesChanged();
     void statusChanged();
     void busyChanged();
 
 private:
     void loadState();
+    void loadApps();
+    void loadProfiles();
+    void writeProfiles();
+    bool applyOverrides(const QVariantList &overrides, QString *error);
+    void notify(const QString &title, const QString &body);
     void onMenuFinished();
     void scheduleReload();
     void writeStateJson();
@@ -71,8 +90,12 @@ private:
 
     QString m_bindingsFile;
     QString m_stateFile;
+    QString m_profilesFile;
     QVariantList m_bindings;
     QVariantList m_overrides;
+    QVariantList m_apps;
+    QVariantList m_profiles;
+    QString m_activeProfile;
     QString m_status;
     QString m_menuOutput;
     bool m_busy = false;
