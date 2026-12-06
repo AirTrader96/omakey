@@ -1,3 +1,5 @@
+**English** · [Русский](README.ru.md)
+
 # omakey
 
 Rebind Omarchy and Hyprland keybindings without conflicts.
