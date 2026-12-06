@@ -740,11 +740,33 @@ QString Backend::conflictFor(const QString &combo, const QString &ignoreCombo) c
         const QVariantMap o = v.toMap();
         const QString old = o.value("old_combo").toString().trimmed();
         if (!ignore.isEmpty() && normalizeCombo(old) == ignore)
-            continue; // the override being edited
+            continue;
         const QString nc = normalizeCombo(o.value("new_combo").toString());
         if (!nc.isEmpty() && nc == canon)
             return o.value("description").toString();
     }
+
+    // Also check every profile — a combo already used in *any* profile would
+    // clash when that profile becomes active, so warn the user which profile
+    // already claims it.
+    for (const QVariant &pv : m_profiles) {
+        const QVariantMap p = pv.toMap();
+        const QString pname = p.value("name").toString();
+        if (pname.isEmpty() || pname == m_activeProfile)
+            continue;
+        const QVariantList overrides = p.value("overrides").toList();
+        for (const QVariant &v : overrides) {
+            const QVariantMap o = v.toMap();
+            const QString nc = normalizeCombo(o.value("new_combo").toString());
+            if (!nc.isEmpty() && nc == canon) {
+                const QString desc = o.value("description").toString();
+                return desc.isEmpty()
+                    ? tr("Profile %1").arg(pname)
+                    : QStringLiteral("%1 — %2").arg(pname, desc);
+            }
+        }
+    }
+
     return QString();
 }
 
