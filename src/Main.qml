@@ -770,11 +770,12 @@ ApplicationWindow {
         y: (win.height - height) / 2
         modal: true
         padding: 20
+        width: 480
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
         ColumnLayout {
+            width: profilesPopup.availableWidth
             spacing: 12
-            width: 420
 
             Label { text: qsTr("Profiles"); font.pixelSize: 17; font.bold: true }
 
