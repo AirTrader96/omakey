@@ -312,6 +312,9 @@ ApplicationWindow {
             reassignDesc = (info && info.description) ? info.description : conflictHit
             reassignKind = (info && info.kind) ? info.kind : ""
             reassignArg = (info && info.arg) ? info.arg : ""
+            // Move focus to the reassign field so key presses go there.
+            recorder.forceActiveFocus() // blur → stopRecording
+            reassignComboField.forceActiveFocus()
             return
         }
         let entry = {}
@@ -814,6 +817,7 @@ ApplicationWindow {
                             onClicked: {
                                 reassignSection.visible = false
                                 conflictLabel.visible = false
+                                recorder.forceActiveFocus()
                             }
                         }
                         PrimaryButton {
