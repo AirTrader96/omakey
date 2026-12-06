@@ -289,10 +289,17 @@ ApplicationWindow {
         }
         // Don't let the user save a combination that is already bound — even in
         // another profile — because updateConflict only updates the label.
+        // Editing an unbound entry: the old combo is already free (and may now
+        // be used by another function), so never ignore it nor emit hl.unbind.
+        const editingUnbind = dlgMode === "rebind" && dlgEditIndex >= 0 &&
+                               dlgEditIndex < backend.overrides.length &&
+                               backend.overrides[dlgEditIndex].type === "unbind"
         // Ignore the combination the entry being edited already occupies, so
         // re-saving it unchanged does not conflict with itself.
         let ignoreCombo = ""
-        if (dlgMode === "rebind") {
+        if (editingUnbind) {
+            ignoreCombo = ""
+        } else if (dlgMode === "rebind") {
             ignoreCombo = dlgOldCombo
         } else if (dlgEditIndex >= 0 && dlgEditIndex < backend.overrides.length) {
             ignoreCombo = backend.overrides[dlgEditIndex].new_combo || ""
@@ -307,8 +314,9 @@ ApplicationWindow {
                                          kind: (info.kind || ""), arg: (info.arg || "") }
                 let newEntry = {}
                 if (dlgMode === "rebind") {
-                    newEntry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
-                                 description: description, kind: dlgKind, arg: dlgArg }
+                    newEntry = { type: "rebind", old_combo: editingUnbind ? "" : dlgOldCombo,
+                                 new_combo: newCombo, description: description,
+                                 kind: dlgKind, arg: dlgArg }
                 } else {
                     let value = ""
                     if (dlgActionType !== "cycle-profile")
@@ -323,24 +331,8 @@ ApplicationWindow {
         }
         let entry = {}
         if (dlgMode === "rebind") {
-            // When editing a previously unbound entry, don't create a rebind
-            // (which generates hl.unbind for the old combo that is now used by
-            // another function). Save as a plain add instead.
-            const editingUnbind = dlgEditIndex >= 0 && dlgEditIndex < backend.overrides.length &&
-                                   backend.overrides[dlgEditIndex].type === "unbind"
-            if (editingUnbind) {
-                if (dlgKind === "lua") {
-                    entry = { type: "add", new_combo: newCombo, description: description,
-                              action_type: "lua", action_value: dlgArg }
-                } else {
-                    let value = dlgKind === "exec" ? dlgArg : ""
-                    entry = { type: "add", new_combo: newCombo, description: description,
-                              action_type: "cmd", action_value: value }
-                }
-            } else {
-                entry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
-                          description: description, kind: dlgKind, arg: dlgArg }
-            }
+            entry = { type: "rebind", old_combo: editingUnbind ? "" : dlgOldCombo,
+                      new_combo: newCombo, description: description, kind: dlgKind, arg: dlgArg }
         } else {
             let value = ""
             if (dlgActionType !== "cycle-profile") {
