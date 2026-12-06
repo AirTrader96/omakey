@@ -700,9 +700,30 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 text: selectedAppName
                                 elide: Text.ElideRight
-                                width: parent.width - 20
+                                width: parent.width - 36
                                 color: "#c0caf5"
                                 font.pixelSize: 14
+                            }
+                            Label {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "✕"
+                                color: clearMouse.containsMouse ? "#f7768e" : "#565f89"
+                                font.pixelSize: 14
+                                MouseArea {
+                                    id: clearMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        selectedAppId = ""
+                                        selectedAppName = ""
+                                        dlgActionValue = ""
+                                        appSearchField.text = ""
+                                        refreshAppMatches()
+                                    }
+                                }
                             }
                         }
 
