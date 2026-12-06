@@ -281,7 +281,9 @@ ApplicationWindow {
             const info = backend.conflictInfo(newCombo)
             if (info && info.old_combo) {
                 // Save unbind + new binding atomically.
-                let unbindEntry = { type: "unbind", old_combo: info.old_combo }
+                let unbindEntry = { type: "unbind", old_combo: info.old_combo,
+                                         description: (info.description || ""),
+                                         kind: (info.kind || ""), arg: (info.arg || "") }
                 let newEntry = {}
                 if (dlgMode === "rebind") {
                     newEntry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
@@ -520,12 +522,12 @@ ApplicationWindow {
     }
 
     function overrideSummary(o) {
-        if (o.type === "unbind") return qsTr("unbound") + " " + o.old_combo
+        if (o.type === "unbind") return qsTr("unbound") + " " + (o.description || o.old_combo)
         return o.new_combo
     }
     function overrideDesc(o) {
         if (o.type === "rebind") return qsTr("instead of %1").arg(o.old_combo) + " — " + (o.description || "")
-        if (o.type === "unbind") return qsTr("Unbound %1").arg(o.old_combo)
+        if (o.type === "unbind") return qsTr("Unbound:") + " " + (o.description || o.old_combo)
         return o.description || (o.action_type === "cmd" ? o.action_value : o.action_type)
     }
 
