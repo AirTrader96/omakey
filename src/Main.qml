@@ -866,7 +866,7 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: backend.deleteProfile(modelData.name)
+                                onClicked: { deleteProfileConfirm.profileName = modelData.name; deleteProfileConfirm.open() }
                             }
                         }
                     }
@@ -877,6 +877,34 @@ ApplicationWindow {
                 text: qsTr("Close")
                 Layout.alignment: Qt.AlignRight
                 onClicked: profilesPopup.close()
+            }
+        }
+    }
+
+    // ---- delete profile confirmation --------------------------------------
+    Popup {
+        id: deleteProfileConfirm
+        property string profileName: ""
+        x: (win.width - width) / 2
+        y: (win.height - height) / 2
+        modal: true
+        padding: 20
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        ColumnLayout {
+            spacing: 12
+            Label {
+                text: qsTr("Delete profile \"%1\"?").arg(deleteProfileConfirm.profileName)
+                Layout.maximumWidth: 320
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                SecondaryButton { text: qsTr("Cancel"); onClicked: deleteProfileConfirm.close() }
+                PrimaryButton {
+                    text: qsTr("Delete")
+                    onClicked: { backend.deleteProfile(deleteProfileConfirm.profileName); deleteProfileConfirm.close() }
+                }
             }
         }
     }

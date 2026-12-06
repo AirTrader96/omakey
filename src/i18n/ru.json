@@ -55,5 +55,6 @@
   "Profile switched: %1": "Профиль переключён: %1",
   "No other profile to switch to": "Нет других профилей для переключения",
   "Default": "По умолчанию",
+  "Delete profile \"%1\"?": "Удалить профиль «%1»?",
   "%n bindings": { "one": "%n бинд", "few": "%n бинда", "many": "%n биндов", "other": "%n бинда" }
 }
