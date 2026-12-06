@@ -851,6 +851,7 @@ ApplicationWindow {
                         Item {
                             implicitWidth: 32
                             implicitHeight: 32
+                            visible: modelData.name !== "Default"
                             Image {
                                 anchors.centerIn: parent
                                 source: "qrc:/icons/trash.svg"
