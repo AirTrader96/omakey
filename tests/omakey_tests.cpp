@@ -333,6 +333,81 @@ private slots:
         qputenv("HOME", oldHome);
     }
 
+    void profileSyncsOverridesToActiveProfile()
+    {
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        QVERIFY(QDir().mkpath(bin));
+        QVERIFY(QDir().mkpath(home));
+
+        QFile hyprctl(bin + "/hyprctl");
+        QVERIFY(hyprctl.open(QIODevice::WriteOnly));
+        hyprctl.write("#!/bin/sh\n"
+                      "case \"$1\" in\n"
+                      "  reload) echo ok ;;\n"
+                      "  configerrors) cat \"" + dir.filePath("configerrors.txt").toUtf8() + "\" 2>/dev/null ;;\n"
+                      "esac\n");
+        hyprctl.close();
+        QFile::setPermissions(bin + "/hyprctl", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile omarchy(bin + "/omarchy");
+        QVERIFY(omarchy.open(QIODevice::WriteOnly));
+        omarchy.write("#!/bin/sh\nexit 0\n");
+        omarchy.close();
+        QFile::setPermissions(bin + "/omarchy", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile cf(dir.filePath("configerrors.txt"));
+        QVERIFY(cf.open(QIODevice::WriteOnly));
+        cf.write("");
+        cf.close();
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        const QByteArray oldPath = qgetenv("PATH");
+        const QByteArray oldHome = qgetenv("HOME");
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        Backend backend(bindings, state);
+        backend.ensureDefaultProfile();
+        backend.saveProfile("Custom");
+
+        QVariantMap rebind;
+        rebind.insert("type", "rebind");
+        rebind.insert("old_combo", "SUPER + F");
+        rebind.insert("new_combo", "SUPER + SHIFT + F");
+        rebind.insert("description", "Full screen");
+        rebind.insert("kind", "lua");
+        rebind.insert("arg", "hl.dsp.window.fullscreen({ mode = \"fullscreen\" })");
+        backend.saveOverride(rebind, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+
+        // The active custom profile must now carry the override.
+        bool foundCustom = false;
+        for (const QVariant &v : backend.profiles()) {
+            const QVariantMap p = v.toMap();
+            if (p.value("name").toString() == "Custom") {
+                foundCustom = true;
+                QCOMPARE(p.value("count").toInt(), 1);
+            }
+        }
+        QVERIFY(foundCustom);
+
+        // Switch away and back: the override must survive.
+        backend.loadProfile("Default");
+        backend.loadProfile("Custom");
+        QCOMPARE(backend.overrides().size(), 1);
+        QCOMPARE(backend.overrides().first().toMap().value("new_combo").toString(),
+                 QString("SUPER + SHIFT + F"));
+
+        qputenv("PATH", oldPath);
+        qputenv("HOME", oldHome);
+    }
+
 private:
     static void write(const QString &path, const QByteArray &contents)
     {

@@ -80,6 +80,7 @@ private:
     void loadProfiles();
     void ensureManagedBlock();
     void writeProfiles();
+    void syncActiveProfile();
     bool applyOverrides(const QVariantList &overrides, QString *error);
     void notify(const QString &title, const QString &body);
     void onMenuFinished();

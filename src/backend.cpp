@@ -407,6 +407,25 @@ void Backend::deleteProfile(const QString &name) {
     }
 }
 
+// Keep the active profile's stored overrides in sync with the live m_overrides
+// after the user rebinds, adds, removes, or resets a binding. Without this, a
+// change made while a profile is active is not persisted into that profile, so
+// switching away and back would lose it (and the count would stay stale).
+void Backend::syncActiveProfile() {
+    if (m_activeProfile.isEmpty())
+        return;
+    for (int i = 0; i < m_profiles.size(); ++i) {
+        QVariantMap p = m_profiles[i].toMap();
+        if (p.value("name").toString() == m_activeProfile) {
+            p.insert("overrides", m_overrides);
+            m_profiles[i] = p;
+            writeProfiles();
+            emit profilesChanged();
+            return;
+        }
+    }
+}
+
 void Backend::cycleProfile() {
     if (m_profiles.size() < 2) {
         notify("omakey", tr("No other profile to switch to"));
@@ -831,8 +850,10 @@ void Backend::commit() {
     const bool ok = applyOverrides(m_overrides, &error);
     setStatus(ok ? tr("Changes applied") : tr("Error: %1").arg(error));
     setBusy(false);
-    if (ok)
+    if (ok) {
+        syncActiveProfile();
         scheduleReload();
+    }
 }
 
 // Reconcile a new override against the existing list so the model never keeps
