@@ -109,13 +109,37 @@ ApplicationWindow {
     }
 
     property var appMatches: []
+    property string selectedAppId: ""
+    property string selectedAppName: ""
+    property string selectedAppIcon: ""
+
+    function resolveAppSelection(id) {
+        selectedAppId = id
+        selectedAppName = id
+        selectedAppIcon = ""
+        for (let i = 0; i < backend.apps.length; i++) {
+            const a = backend.apps[i]
+            if (a.id === id) {
+                selectedAppName = a.name
+                selectedAppIcon = a.icon
+                break
+            }
+        }
+    }
+
+    function selectApp(a) {
+        dlg.actionValue = a.id
+        resolveAppSelection(a.id)
+        appMatches = []
+    }
+
     function refreshAppMatches() {
-        const q = actionValueField.text.toLowerCase()
+        const q = appSearchField.text.toLowerCase()
         const arr = []
         for (let i = 0; i < backend.apps.length; i++) {
             const a = backend.apps[i]
             const hay = (a.name + " " + a.id).toLowerCase()
-            if (hay.indexOf(q) >= 0) { arr.push(a); if (arr.length >= 8) break }
+            if (hay.indexOf(q) >= 0) { arr.push(a); if (arr.length >= 12) break }
         }
         appMatches = arr
     }
@@ -167,6 +191,9 @@ ApplicationWindow {
         dlg.actionValue = ""
         actionTypeBox.currentIndex = 0
         actionValueField.text = ""
+        resolveAppSelection("")
+        appSearchField.text = ""
+        refreshAppMatches()
         dlg.description = ""
         dlg.newCombo = ""
         comboInput.text = ""
@@ -200,6 +227,9 @@ ApplicationWindow {
             const addVals = ["launch", "cmd", "menu", "panel", "toggle", "cycle-profile"]
             actionTypeBox.currentIndex = Math.max(0, addVals.indexOf(o.action_type))
             actionValueField.text = o.action_value
+            resolveAppSelection(o.action_type === "launch" ? o.action_value : "")
+            appSearchField.text = ""
+            refreshAppMatches()
             dlg.description = o.description
             dlg.newCombo = o.new_combo
             comboInput.text = o.new_combo
@@ -256,7 +286,7 @@ ApplicationWindow {
         } else {
             let value = ""
             if (dlg.actionType !== "cycle-profile") {
-                value = actionValueField.text.trim()
+                value = (dlg.actionType === "launch") ? dlg.actionValue : actionValueField.text.trim()
                 if (!value) {
                     conflictLabel.text = qsTr("Enter a value")
                     conflictLabel.color = "#f7768e"
@@ -635,64 +665,120 @@ ApplicationWindow {
                         }
                     }
 
-                    TextField {
-                        id: actionValueField
-                        visible: dlg.actionType !== "cycle-profile"
+                    // App picker for "Launch app": search, then show icon + name.
+                    ColumnLayout {
+                        visible: dlg.actionType === "launch"
+                        spacing: 8
                         Layout.fillWidth: true
-                        placeholderText: qsTr("Value")
-                        selectByMouse: true
-                        onTextChanged: { dlg.actionValue = text; refreshAppMatches() }
-                    }
 
-                    ListView {
-                        id: appSuggest
-                        visible: dlg.mode === "add" && dlg.actionType === "launch" && appMatches.length > 0
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(220, appMatches.length * 40 + 4)
-                        clip: true
-                        model: appMatches
-                        spacing: 2
-                        ScrollBar.vertical: ScrollBar {}
-
-                        delegate: Rectangle {
-                            width: appSuggest.width
-                            height: 40
+                        Rectangle {
+                            visible: selectedAppId.length > 0
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 46
                             radius: Math.min(4, theme.radius)
-                            color: appMouse.containsMouse ? "#24283b" : "#111118"
-                            border.color: "#1f2335"
+                            color: "#24283b"
+                            border.color: "#292e42"
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: 10
                                 anchors.rightMargin: 10
-                                spacing: 8
+                                spacing: 10
                                 Image {
-                                    source: modelData.icon.length ? "file://" + modelData.icon : ""
-                                    width: 22
-                                    height: 22
+                                    source: selectedAppIcon.length ? "file://" + selectedAppIcon : ""
+                                    width: 26
+                                    height: 26
                                     fillMode: Image.PreserveAspectFit
-                                    visible: modelData.icon.length > 0
+                                    visible: selectedAppIcon.length > 0
                                 }
-                                Label {
-                                    text: modelData.name
-                                    elide: Text.ElideRight
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    color: "#c0caf5"
+                                    spacing: 0
+                                    Label {
+                                        text: selectedAppName
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                        color: "#c0caf5"
+                                        font.pixelSize: 14
+                                    }
+                                    Label {
+                                        text: selectedAppId
+                                        color: "#565f89"
+                                        font.family: "monospace"
+                                        font.pixelSize: 11
+                                    }
                                 }
-                                Label {
-                                    text: modelData.id
-                                    color: "#565f89"
-                                    font.family: "monospace"
-                                    font.pixelSize: 11
-                                }
-                            }
-                            MouseArea {
-                                id: appMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onClicked: { actionValueField.text = modelData.id; appMatches = [] }
                             }
                         }
+
+                        TextField {
+                            id: appSearchField
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Search apps…")
+                            selectByMouse: true
+                            onTextChanged: refreshAppMatches()
+                        }
+
+                        ListView {
+                            id: appSuggest
+                            visible: appMatches.length > 0
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(220, appMatches.length * 42 + 4)
+                            clip: true
+                            model: appMatches
+                            spacing: 2
+                            ScrollBar.vertical: ScrollBar {}
+
+                            delegate: Rectangle {
+                                width: appSuggest.width
+                                height: 40
+                                radius: Math.min(4, theme.radius)
+                                color: appMouse.containsMouse ? "#24283b" : "#111118"
+                                border.color: "#1f2335"
+                                border.width: 1
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 8
+                                    Image {
+                                        source: modelData.icon.length ? "file://" + modelData.icon : ""
+                                        width: 22
+                                        height: 22
+                                        fillMode: Image.PreserveAspectFit
+                                        visible: modelData.icon.length > 0
+                                    }
+                                    Label {
+                                        text: modelData.name
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                        color: "#c0caf5"
+                                    }
+                                    Label {
+                                        text: modelData.id
+                                        color: "#565f89"
+                                        font.family: "monospace"
+                                        font.pixelSize: 11
+                                    }
+                                }
+                                MouseArea {
+                                    id: appMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: selectApp(modelData)
+                                }
+                            }
+                        }
+                    }
+
+                    // Generic value field for the other action types.
+                    TextField {
+                        id: actionValueField
+                        visible: dlg.actionType !== "launch" && dlg.actionType !== "cycle-profile"
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Value")
+                        selectByMouse: true
+                        onTextChanged: dlg.actionValue = text
                     }
                 }
 
