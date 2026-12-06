@@ -805,6 +805,7 @@ QVariantMap Backend::conflictInfo(const QString &combo) const {
     const QString canon = normalizeCombo(combo);
     if (canon.isEmpty()) return {};
 
+    // Check live bindings.
     for (const QVariant &v : m_bindings) {
         const QVariantMap b = v.toMap();
         if (b.value("canons").toStringList().contains(canon)) {
@@ -814,6 +815,32 @@ QVariantMap Backend::conflictInfo(const QString &combo) const {
             m.insert("kind", b.value("kind"));
             m.insert("arg", b.value("arg"));
             return m;
+        }
+    }
+    // Check current overrides.
+    for (const QVariant &v : m_overrides) {
+        const QVariantMap o = v.toMap();
+        if (normalizeCombo(o.value("new_combo").toString()) == canon) {
+            QVariantMap m;
+            m.insert("description", o.value("description"));
+            m.insert("old_combo", o.value("new_combo"));
+            m.insert("kind", "");
+            m.insert("arg", "");
+            return m;
+        }
+    }
+    // Check all profiles' stored overrides.
+    for (const QVariant &pv : m_profiles) {
+        for (const QVariant &v : pv.toMap().value("overrides").toList()) {
+            const QVariantMap o = v.toMap();
+            if (normalizeCombo(o.value("new_combo").toString()) == canon) {
+                QVariantMap m;
+                m.insert("description", o.value("description"));
+                m.insert("old_combo", o.value("new_combo"));
+                m.insert("kind", "");
+                m.insert("arg", "");
+                return m;
+            }
         }
     }
     return {};
