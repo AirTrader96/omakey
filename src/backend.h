@@ -43,6 +43,7 @@ public:
     Q_INVOKABLE QVariantMap conflictInfo(const QString &combo) const;
     Q_INVOKABLE QString comboForApp(const QString &appId) const;
     Q_INVOKABLE void saveOverride(const QVariantMap &entry, int index);
+    Q_INVOKABLE void saveOverridePair(const QVariantMap &unbind, const QVariantMap &entry, int index);
     Q_INVOKABLE void removeOverride(int index);
     Q_INVOKABLE void resetAll();
     Q_INVOKABLE void saveProfile(const QString &name);

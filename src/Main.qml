@@ -279,16 +279,24 @@ ApplicationWindow {
         const conflictHit = backend.conflictFor(newCombo, dlgMode === "rebind" ? dlgOldCombo : "")
         if (conflictHit) {
             const info = backend.conflictInfo(newCombo)
-            let dbg = "conflictFor: " + conflictHit + "\n"
-            dbg += "conflictInfo: " + JSON.stringify(info) + "\n"
             if (info && info.old_combo) {
-                backend.saveOverride({ type: "unbind", old_combo: info.old_combo }, -1)
-                dbg += "SAVED unbind: " + info.old_combo
-            } else {
-                dbg += "SKIP: old_combo missing"
+                // Save unbind + new binding atomically.
+                let unbindEntry = { type: "unbind", old_combo: info.old_combo }
+                let newEntry = {}
+                if (dlgMode === "rebind") {
+                    newEntry = { type: "rebind", old_combo: dlgOldCombo, new_combo: newCombo,
+                                 description: description, kind: dlgKind, arg: dlgArg }
+                } else {
+                    let value = ""
+                    if (dlgActionType !== "cycle-profile")
+                        value = (dlgActionType === "launch") ? dlgActionValue : actionValueField.text.trim()
+                    newEntry = { type: "add", new_combo: newCombo, description: description,
+                                 action_type: dlgActionType, action_value: value }
+                }
+                dlgOverlay.close()
+                backend.saveOverridePair(unbindEntry, newEntry, dlgEditIndex)
+                return
             }
-            debugArea.text = dbg
-            debugArea.visible = true
         }
         let entry = {}
         if (dlgMode === "rebind") {
