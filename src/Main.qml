@@ -102,6 +102,8 @@ ApplicationWindow {
         } else {
             for (let j = 0; j < backend.overrides.length; j++) {
                 const o = backend.overrides[j]
+                const hay = (overrideSummary(o) + " " + overrideDesc(o)).toLowerCase()
+                if (q && hay.indexOf(q) < 0) continue
                 arr.push({ index: j, override: o })
             }
         }
@@ -155,8 +157,6 @@ ApplicationWindow {
     property string dlgArg: ""
     property string dlgActionType: "launch"
     property string dlgActionValue: ""
-    property string dlgDescription: ""
-    property string dlgNewCombo: ""
 
     function openRebind(b) {
         dlgMode = "rebind"
@@ -164,13 +164,10 @@ ApplicationWindow {
         dlgOldCombo = b.canon
         dlgKind = b.kind
         dlgArg = b.arg
-        dlgDescription = b.description
         // Start from the current combination so "Save" works without retyping,
         // and the user only changes what they want.
-        dlgNewCombo = b.canon
         recorderCombo = b.canon
         comboInput.text = b.canon
-        comboInput.enabled = true
         descField.text = b.description
         dialogTitle.text = qsTr("Rebind keybinding")
         dlgOverlay.open()
@@ -189,10 +186,7 @@ ApplicationWindow {
         resolveAppSelection("")
         appSearchField.text = ""
         refreshAppMatches()
-        dlgDescription = ""
-        dlgNewCombo = ""
         comboInput.text = ""
-        comboInput.enabled = true
         descField.text = ""
         recorderCombo = ""
         dialogTitle.text = qsTr("New binding")
@@ -206,12 +200,9 @@ ApplicationWindow {
             dlgOldCombo = o.old_combo
             dlgKind = o.kind
             dlgArg = o.arg
-            dlgDescription = o.description
-            dlgNewCombo = o.new_combo
             comboInput.text = o.new_combo
             descField.text = o.description
             recorderCombo = o.new_combo
-            comboInput.enabled = true
             dialogTitle.text = qsTr("Rebind keybinding")
         } else if (o.type === "add") {
             dlgMode = "add"
@@ -225,26 +216,35 @@ ApplicationWindow {
             resolveAppSelection(o.action_type === "launch" ? o.action_value : "")
             appSearchField.text = ""
             refreshAppMatches()
-            dlgDescription = o.description
-            dlgNewCombo = o.new_combo
             comboInput.text = o.new_combo
             descField.text = o.description
             recorderCombo = o.new_combo
-            comboInput.enabled = true
             dialogTitle.text = qsTr("New binding")
         } else if (o.type === "unbind") {
-            dlgMode = "rebind"
+            const k = o.kind || ""
             dlgEditIndex = idx
             dlgOldCombo = o.old_combo
-            dlgKind = o.kind || ""
-            dlgArg = o.arg || ""
-            dlgDescription = o.description || ""
-            dlgNewCombo = ""
             comboInput.text = ""
             descField.text = o.description || ""
             recorderCombo = ""
-            comboInput.enabled = true
-            dialogTitle.text = qsTr("Rebind keybinding")
+            if (k === "lua" || k === "exec") {
+                // Recreate the original action with a new combination.
+                dlgMode = "rebind"
+                dlgKind = k
+                dlgArg = o.arg || ""
+                dialogTitle.text = qsTr("Rebind keybinding")
+            } else {
+                // The original action kind is not recreatable; let the user
+                // pick a new action type for the free combination.
+                dlgMode = "add"
+                dlgActionType = "cmd"
+                dlgActionValue = ""
+                actionTypeBox.currentIndex = 1
+                actionValueField.text = ""
+                appSearchField.text = ""
+                refreshAppMatches()
+                dialogTitle.text = qsTr("New binding")
+            }
         }
         dlgOverlay.open()
     }
@@ -289,7 +289,15 @@ ApplicationWindow {
         }
         // Don't let the user save a combination that is already bound — even in
         // another profile — because updateConflict only updates the label.
-        const conflictHit = backend.conflictFor(newCombo, dlgMode === "rebind" ? dlgOldCombo : "")
+        // Ignore the combination the entry being edited already occupies, so
+        // re-saving it unchanged does not conflict with itself.
+        let ignoreCombo = ""
+        if (dlgMode === "rebind") {
+            ignoreCombo = dlgOldCombo
+        } else if (dlgEditIndex >= 0 && dlgEditIndex < backend.overrides.length) {
+            ignoreCombo = backend.overrides[dlgEditIndex].new_combo || ""
+        }
+        const conflictHit = backend.conflictFor(newCombo, ignoreCombo)
         if (conflictHit) {
             const info = backend.conflictInfo(newCombo)
             if (info && info.old_combo) {
@@ -348,9 +356,7 @@ ApplicationWindow {
                       action_type: dlgActionType, action_value: value }
         }
         backend.saveOverride(entry, dlgEditIndex)
-        // Keep dialog open if debug info is visible (conflict path), otherwise close.
-        if (!debugArea.visible)
-            dlgOverlay.close()
+        dlgOverlay.close()
     }
 
     // ---- window body -----------------------------------------------------
@@ -511,8 +517,14 @@ ApplicationWindow {
                             }
                             SecondaryButton {
                                 text: qsTr("Unbind")
-                                visible: !modelData.system && !modelData.rebindable
-                                onClicked: backend.saveOverride({ type: "unbind", old_combo: modelData.canon }, -1)
+                                visible: !modelData.system
+                                onClicked: backend.saveOverride({
+                                    type: "unbind",
+                                    old_combo: modelData.canon,
+                                    description: modelData.description,
+                                    kind: modelData.kind,
+                                    arg: modelData.arg
+                                }, -1)
                             }
                         }
 
@@ -668,12 +680,18 @@ ApplicationWindow {
                         if (k) {
                             // A real key completes the chord. Merge the accumulated
                             // modifiers with the event's mask (union), so none is
-                            // ever dropped even if the mask is incomplete.
+                            // ever dropped even if the mask is incomplete. After a
+                            // completed chord, a fresh key starts a new chord, so
+                            // stale modifiers are discarded.
                             recorder.heldKey = k
                             const maskMods = modsFrom(event.modifiers)
-                            for (let i = 0; i < maskMods.length; i++) {
-                                if (recorder.heldMods.indexOf(maskMods[i]) < 0)
-                                    recorder.heldMods.push(maskMods[i])
+                            if (recorder.locked) {
+                                recorder.heldMods = maskMods.slice()
+                            } else {
+                                for (let i = 0; i < maskMods.length; i++) {
+                                    if (recorder.heldMods.indexOf(maskMods[i]) < 0)
+                                        recorder.heldMods.push(maskMods[i])
+                                }
                             }
                             recorder.locked = true
                         } else {
@@ -732,18 +750,6 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
-                }
-
-                TextArea {
-                    id: debugArea
-                    visible: false
-                    readOnly: true
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 120
-                    font.family: "monospace"
-                    font.pixelSize: 11
-                    color: "#e0af68"
-                    background: Rectangle { color: "#0a0a10"; radius: 4 }
                 }
                 ColumnLayout {
                     visible: dlgMode === "add"
@@ -916,10 +922,8 @@ ApplicationWindow {
                     Label { text: qsTr("Focus search") }
                     Label { text: "?" ; font.family: "monospace"; color: "#e0af68" }
                     Label { text: qsTr("Show shortcuts") }
-                    Label { text: "Q" ; font.family: "monospace"; color: "#e0af68" }
+                    Label { text: "Ctrl+Q" ; font.family: "monospace"; color: "#e0af68" }
                     Label { text: qsTr("Quit") }
-                    Label { text: "Esc" ; font.family: "monospace"; color: "#e0af68" }
-                    Label { text: qsTr("Close dialog") }
                 }
 
                 SecondaryButton {

@@ -31,11 +31,14 @@ static void spawnWatchdog() {
                 sig = inst.first().fileName();
         }
     }
+    // Pass the signature via the environment the watchdog inherits, never by
+    // interpolating it into the shell string (it could contain metacharacters).
+    if (!sig.isEmpty())
+        qputenv("HYPRLAND_INSTANCE_SIGNATURE", sig.toUtf8());
     const QString cmd = QStringLiteral(
         "while kill -0 %1 2>/dev/null; do sleep 0.5; done; "
-        "HYPRLAND_INSTANCE_SIGNATURE='%2' hyprctl dispatch \"hl.dsp.submap('reset')\"")
-                            .arg(QCoreApplication::applicationPid())
-                            .arg(sig);
+        "hyprctl dispatch \"hl.dsp.submap('reset')\"")
+                            .arg(QCoreApplication::applicationPid());
     QProcess::startDetached("/bin/sh", {QStringLiteral("-c"), cmd});
 }
 

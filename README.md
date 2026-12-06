@@ -33,7 +33,7 @@ bin/install
 ```
 
 This builds the binary and installs it with `makepkg -fsi`; omakey then shows
-up in the Omarchy app launcher (`Super + Space`) as **omakey**.
+up in the Omarchy app launcher as **omakey**.
 
 Requirements are part of Omarchy already: `qmake6`, `make`, a C++ compiler,
 and Qt's base/declarative/wayland modules. The package lists them as
@@ -44,9 +44,11 @@ dependencies.
 - **Rebind** — press *Rebind* on a row, then either click the recorder and
   press the new combination, or type it (`SUPER + SHIFT + K`). A red label
   appears the moment the combination is already taken.
-- **New binding** — *New binding* adds a launch, command, menu route, panel
-  or Omarchy toggle to a combination of your choice.
-- **Unbind** — press *Unbind* on a custom binding to free its combination.
+- **New binding** — *New binding* adds a launch, command, or profile-switch
+  action to a combination of your choice.
+- **Unbind** — press *Unbind* on a binding to free its combination. The unbound
+  function then appears under *My changes* so you can give it a new combination
+  (or delete the entry to restore the original).
 - **My changes** — lists what omakey added, so you can edit or delete it, or
   *Reset all* to restore the defaults.
 - System keys (media keys, mouse and lid-switch binds) are shown read-only.
@@ -57,8 +59,7 @@ dependencies.
 | --- | ------ |
 | `/` | Focus search |
 | `?` | Show shortcuts |
-| `Q` | Quit |
-| `Esc` | Close dialog |
+| `Ctrl+Q` | Quit |
 
 ## How it writes
 

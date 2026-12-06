@@ -12,6 +12,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <cstdio>
 #include <unistd.h>
 
 // The environment the subprocesses need: hyprctl and omarchy both talk to the
@@ -29,6 +30,14 @@ static QProcessEnvironment backendEnv() {
         }
     }
     return env;
+}
+
+// Atomically replace `dest` with `tmp`. QFile::rename refuses to overwrite an
+// existing destination in Qt 6, so use POSIX rename(), which does it atomically.
+static bool atomicReplace(const QString &tmp, const QString &dest) {
+    const QByteArray t = QFile::encodeName(tmp);
+    const QByteArray d = QFile::encodeName(dest);
+    return ::rename(t.constData(), d.constData()) == 0;
 }
 
 // The Omarchy language code, read the same way the Translator reads it.
@@ -108,6 +117,14 @@ Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject 
     connect(&m_menuTimeout, &QTimer::timeout, &m_menuProcess, &QProcess::kill);
     connect(&m_menuProcess, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
         onMenuFinished();
+    });
+    // A failed launch never emits finished, so fall back to any cached records
+    // here too; otherwise the UI would stay stuck on "Loading…".
+    connect(&m_menuProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err) {
+        if (err == QProcess::FailedToStart) {
+            m_menuOutput.clear();
+            onMenuFinished();
+        }
     });
 
     // Auto-refresh the list when the config changes underneath us — another
@@ -299,8 +316,7 @@ void Backend::writeStateJson() {
         return;
     tmp.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
     tmp.close();
-    QFile::remove(m_stateFile);
-    QFile::rename(tmp.fileName(), m_stateFile);
+    atomicReplace(tmp.fileName(), m_stateFile);
 }
 
 // ---- profiles -----------------------------------------------------------
@@ -351,8 +367,7 @@ void Backend::writeProfiles() {
         return;
     tmp.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
     tmp.close();
-    QFile::remove(m_profilesFile);
-    QFile::rename(tmp.fileName(), m_profilesFile);
+    atomicReplace(tmp.fileName(), m_profilesFile);
 }
 
 void Backend::notify(const QString &title, const QString &body) {
@@ -363,9 +378,15 @@ void Backend::notify(const QString &title, const QString &body) {
 }
 
 bool Backend::applyOverrides(const QVariantList &overrides, QString *error) {
+    const QVariantList previous = m_overrides;
     m_overrides = overrides;
-    if (!writeBlockAndReload(error))
+    if (!writeBlockAndReload(error)) {
+        // Keep in-memory state consistent with the (rolled-back) files so the
+        // rejected change is not re-applied by the next commit().
+        m_overrides = previous;
+        emit overridesChanged();
         return false;
+    }
     writeStateJson();
     emit overridesChanged();
     return true;
@@ -915,11 +936,11 @@ bool Backend::writeBlockAndReload(QString *error) {
         // active profile's own overrides.
         for (const QString &l : block.split('\n')) {
             if (l.contains("\"omakey --cycle-profile\")")) {
-                // Extract the combo from the o.bind line.
+                // Extract the combo (the first quoted string on the line).
                 const int first = l.indexOf('"');
-                const int last = l.lastIndexOf('"');
-                if (first >= 0 && last > first)
-                    seen.append(l.mid(first + 1, last - first - 1));
+                const int second = l.indexOf('"', first + 1);
+                if (first >= 0 && second > first)
+                    seen.append(l.mid(first + 1, second - first - 1));
             }
         }
         for (const QVariant &pv : m_profiles) {
@@ -974,7 +995,11 @@ bool Backend::writeBlockAndReload(QString *error) {
     // and rename over it, so a crash mid-write cannot leave a truncated config.
     if (QFileInfo::exists(m_bindingsFile)) {
         QFile::remove(backup);
-        QFile::copy(m_bindingsFile, backup);
+        if (!QFile::copy(m_bindingsFile, backup)) {
+            if (error)
+                *error = tr("Cannot back up %1").arg(m_bindingsFile);
+            return false;
+        }
     }
 
     // Keep the config directory tidy: retain only the newest few backups.
@@ -994,8 +1019,10 @@ bool Backend::writeBlockAndReload(QString *error) {
         }
         tmp.write(updated.toUtf8());
         tmp.close();
-        QFile::remove(m_bindingsFile);
-        if (!QFile::rename(tmp.fileName(), m_bindingsFile)) {
+        // POSIX rename() atomically replaces the destination; do not remove it
+        // first, or a crash in between would leave no live bindings.lua.
+        if (!atomicReplace(tmp.fileName(), m_bindingsFile)) {
+            QFile::remove(tmp.fileName());
             if (error)
                 *error = tr("Cannot replace %1").arg(m_bindingsFile);
             return false;
@@ -1026,9 +1053,15 @@ bool Backend::writeBlockAndReload(QString *error) {
         const bool errorsOk = errorsOut.trimmed().isEmpty();
 
         if (!reloadOk || !errorsOk) {
-            // Roll back and reload the restored config.
+            // Roll back and reload the restored config. The backup was verified
+            // above, so this copy is expected to succeed.
             QFile::remove(m_bindingsFile);
-            QFile::copy(backup, m_bindingsFile);
+            if (!QFile::copy(backup, m_bindingsFile)) {
+                // Extremely unlikely, but avoid silently losing the config.
+                if (error)
+                    *error = tr("Cannot restore %1").arg(m_bindingsFile);
+                return false;
+            }
             QProcess restore;
             restore.setProcessEnvironment(backendEnv());
             restore.start("hyprctl", {"reload"});
