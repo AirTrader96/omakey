@@ -25,10 +25,7 @@ ApplicationWindow {
 
     property string activeTab: "all"
     property var rows: []
-    property bool helpVisible: false
 
-    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "/"; context: Qt.ApplicationShortcut; onActivated: searchField.forceActiveFocus() }
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { if (dlgOverlay.visible) dlgOverlay.close() } }
 
     // The held modifiers as SUPER/SHIFT/CTRL/ALT tokens, read from the event's
@@ -894,47 +891,6 @@ ApplicationWindow {
                         text: qsTr("Save and apply")
                         onClicked: saveDialog()
                     }
-                }
-            }
-        }
-    }
-
-    // ---- help overlay ----------------------------------------------------
-    Rectangle {
-        anchors.fill: parent
-        color: "#000000b0"
-        visible: helpVisible
-        z: 20
-        MouseArea { anchors.fill: parent; onClicked: win.helpVisible = false }
-
-        Rectangle {
-            width: 420
-            anchors.centerIn: parent
-            radius: theme.radius
-            color: "#1a1b26"
-            border.color: "#292e42"
-            height: helpColumn.implicitHeight + 40
-
-            ColumnLayout {
-                id: helpColumn
-                anchors.fill: parent
-                anchors.margins: 20
-                spacing: 10
-
-                Label { text: qsTr("Shortcuts"); font.pixelSize: 17; font.bold: true }
-                GridLayout { columns: 2; columnSpacing: 16; rowSpacing: 6
-                    Label { text: "/" ; font.family: "monospace"; color: "#e0af68" }
-                    Label { text: qsTr("Focus search") }
-                    Label { text: "?" ; font.family: "monospace"; color: "#e0af68" }
-                    Label { text: qsTr("Show shortcuts") }
-                    Label { text: "Esc" ; font.family: "monospace"; color: "#e0af68" }
-                    Label { text: qsTr("Close dialog") }
-                }
-
-                SecondaryButton {
-                    text: qsTr("Close")
-                    Layout.alignment: Qt.AlignRight
-                    onClicked: win.helpVisible = false
                 }
             }
         }

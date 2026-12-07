@@ -55,14 +55,6 @@ dependencies.
   *Reset all* to restore the defaults.
 - System keys (media keys, mouse and lid-switch binds) are shown read-only.
 
-### Keyboard
-
-| Key | Action |
-| --- | ------ |
-| `/` | Focus search |
-| `?` | Show shortcuts |
-| `Esc` | Close dialog |
-
 ## How it writes
 
 omakey appends its bindings as a single managed block:
