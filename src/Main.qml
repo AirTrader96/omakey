@@ -447,6 +447,10 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
                 SecondaryButton {
+                    text: qsTr("History")
+                    onClicked: historyPopup.open()
+                }
+                SecondaryButton {
                     text: qsTr("Profiles")
                     onClicked: profilesPopup.open()
                 }
@@ -930,6 +934,102 @@ ApplicationWindow {
                         onClicked: saveDialog()
                     }
                 }
+            }
+        }
+    }
+
+    // ---- history ---------------------------------------------------------
+    // Every save, profile switch and restore keeps the state it replaced, so a
+    // wrong click is recoverable without hand-editing the files.
+    Popup {
+        id: historyPopup
+        x: (win.width - width) / 2
+        y: (win.height - height) / 2
+        modal: true
+        padding: 20
+        width: 480
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        function whenLabel(ms) {
+            const d = new Date(Number(ms))
+            if (isNaN(d.getTime()))
+                return ""
+            return Qt.formatDateTime(d, "dd MMM yyyy, HH:mm:ss")
+        }
+
+        ColumnLayout {
+            width: historyPopup.availableWidth
+            spacing: 12
+
+            Label { text: qsTr("History"); font.pixelSize: 17; font.bold: true }
+            Label {
+                text: qsTr("The last 20 saved states, newest first. Restoring one applies it as a normal change, so it can be undone too.")
+                color: theme.darkForeground
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+
+            ListView {
+                id: historyList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(300, Math.max(1, backend.backups.length) * 44 + 4)
+                clip: true
+                model: backend.backups
+                spacing: 2
+                ScrollBar.vertical: ScrollBar {}
+
+                Label {
+                    anchors.centerIn: parent
+                    text: qsTr("No saved states yet")
+                    color: theme.darkForeground
+                    visible: backend.backups.length === 0
+                }
+
+                delegate: Rectangle {
+                    width: historyList.width
+                    height: 44
+                    radius: Math.min(4, theme.radius)
+                    color: theme.darkBackground
+                    border.color: theme.selection
+                    border.width: 1
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 8
+                        spacing: 8
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Label {
+                                text: historyPopup.whenLabel(modelData.when)
+                                color: theme.brightForeground
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                text: modelData.count === 0
+                                      ? qsTr("No changes")
+                                      : qsTr("%n changes", "", modelData.count)
+                                color: theme.darkForeground
+                                font.pixelSize: 11
+                            }
+                        }
+                        SecondaryButton {
+                            text: qsTr("Restore")
+                            onClicked: {
+                                backend.restoreBackup(modelData.id)
+                                historyPopup.close()
+                            }
+                        }
+                    }
+                }
+            }
+
+            SecondaryButton {
+                text: qsTr("Close")
+                Layout.alignment: Qt.AlignRight
+                onClicked: historyPopup.close()
             }
         }
     }

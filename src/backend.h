@@ -23,6 +23,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList overrides READ overrides NOTIFY overridesChanged)
     Q_PROPERTY(QVariantList apps READ apps NOTIFY appsChanged)
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
+    Q_PROPERTY(QVariantList backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(QString activeProfile READ activeProfile NOTIFY profilesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
@@ -34,6 +35,7 @@ public:
     QVariantList overrides() const { return m_overrides; }
     QVariantList apps() const { return m_apps; }
     QVariantList profiles() const;
+    QVariantList backups() const;
     QString activeProfile() const { return m_activeProfile; }
     QString status() const { return m_status; }
     bool busy() const { return m_busy; }
@@ -46,6 +48,7 @@ public:
     Q_INVOKABLE void saveOverridePair(const QVariantMap &unbind, const QVariantMap &entry, int index);
     Q_INVOKABLE void removeOverride(int index);
     Q_INVOKABLE void resetAll();
+    Q_INVOKABLE void restoreBackup(const QString &id);
     Q_INVOKABLE void saveProfile(const QString &name);
     Q_INVOKABLE void loadProfile(const QString &name);
     Q_INVOKABLE void deleteProfile(const QString &name);
@@ -76,6 +79,7 @@ signals:
     void overridesChanged();
     void appsChanged();
     void profilesChanged();
+    void backupsChanged();
     void statusChanged();
     void busyChanged();
 
@@ -84,6 +88,8 @@ private:
     void loadApps();
     void loadProfiles();
     void ensureManagedBlock();
+    void writeSnapshot(const QVariantList &overrides);
+    static void pruneSnapshots(const QString &directory, int keep);
     void writeProfiles();
     void syncActiveProfile();
     bool applyOverrides(const QVariantList &overrides, QString *error);
@@ -101,8 +107,13 @@ private:
     QString m_bindingsFile;
     QString m_stateFile;
     QString m_profilesFile;
+    QString m_snapshotsDir;
     QVariantList m_bindings;
     QVariantList m_overrides;
+    // The overrides last written to disk. The difference between this and
+    // m_overrides is what a pending change would do, and what a snapshot has
+    // to capture before that change is applied.
+    QVariantList m_applied;
     QVariantList m_apps;
     QVariantList m_profiles;
     QString m_activeProfile;

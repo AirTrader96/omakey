@@ -128,7 +128,10 @@ Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject 
     : QObject(parent),
       m_bindingsFile(bindingsFile.isEmpty() ? QDir::homePath() + "/.config/hypr/bindings.lua" : bindingsFile),
       m_stateFile(stateFile.isEmpty() ? QDir::homePath() + "/.local/state/omakey/overrides.json" : stateFile),
-      m_profilesFile(QDir::homePath() + "/.local/state/omakey/profiles.json") {
+      m_profilesFile(QDir::homePath() + "/.local/state/omakey/profiles.json"),
+      m_snapshotsDir(QFileInfo(m_stateFile.isEmpty()
+                                   ? QDir::homePath() + "/.local/state/omakey/overrides.json"
+                                   : m_stateFile).absolutePath() + "/snapshots") {
     m_menuProcess.setProcessEnvironment(backendEnv());
     m_menuTimeout.setSingleShot(true);
     m_menuTimeout.setInterval(20000);
@@ -322,6 +325,8 @@ void Backend::loadState() {
     QJsonObject root;
     if (readJsonObject(m_stateFile, &root))
         m_overrides = root.value("overrides").toArray().toVariantList();
+    // What is on disk now, so the first change knows what it replaced.
+    m_applied = m_overrides;
     emit overridesChanged();
 }
 
@@ -336,6 +341,83 @@ void Backend::writeStateJson() {
     tmp.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
     tmp.close();
     atomicReplace(tmp.fileName(), m_stateFile);
+}
+
+// ---- snapshots ----------------------------------------------------------
+//
+// A snapshot is the overrides list as it was *before* a change. Restoring one
+// re-applies that list through the same validated write path as any other
+// change, so it gets the usual backup and rollback and can never leave
+// Hyprland with a configuration that does not load. Files are named by
+// millisecond timestamp, so "newest first" is a reverse name sort.
+
+void Backend::pruneSnapshots(const QString &directory, int keep) {
+    const QFileInfoList files =
+        QDir(directory).entryInfoList({"*.json"}, QDir::Files, QDir::Name | QDir::Reversed);
+    for (int i = keep; i < files.size(); ++i)
+        QFile::remove(files[i].absoluteFilePath());
+}
+
+void Backend::writeSnapshot(const QVariantList &overrides) {
+    QDir().mkpath(m_snapshotsDir);
+
+    QJsonObject root;
+    root.insert("when", QString::number(QDateTime::currentMSecsSinceEpoch()));
+    root.insert("overrides", QJsonArray::fromVariantList(overrides));
+
+    const QString path = m_snapshotsDir + "/" + QString::number(QDateTime::currentMSecsSinceEpoch()) + ".json";
+    QFile out(path);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return;
+    out.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    out.close();
+
+    pruneSnapshots(m_snapshotsDir, 20);
+    emit backupsChanged();
+}
+
+QVariantList Backend::backups() const {
+    QVariantList view;
+    const QFileInfoList files =
+        QDir(m_snapshotsDir).entryInfoList({"*.json"}, QDir::Files, QDir::Name | QDir::Reversed);
+    for (const QFileInfo &fi : files) {
+        QFile f(fi.absoluteFilePath());
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+        f.close();
+
+        QVariantMap item;
+        item.insert("id", fi.completeBaseName());
+        item.insert("when", root.value("when").toString());
+        item.insert("count", root.value("overrides").toArray().size());
+        view.append(item);
+    }
+    return view;
+}
+
+void Backend::restoreBackup(const QString &id) {
+    const QString path = m_snapshotsDir + "/" + QFileInfo(id).completeBaseName() + ".json";
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        setStatus(tr("Backup not found"));
+        return;
+    }
+    const QVariantList restored = QJsonDocument::fromJson(f.readAll()).object().value("overrides").toArray().toVariantList();
+    f.close();
+
+    setBusy(true);
+    // applyOverrides snapshots the state this restore replaces, so a restore is
+    // itself undoable.
+    QString error;
+    if (!applyOverrides(restored, &error)) {
+        setStatus(tr("Error: %1").arg(error));
+        setBusy(false);
+        return;
+    }
+    syncActiveProfile();
+    setBusy(false);
+    setStatus(tr("Backup restored"));
 }
 
 // ---- profiles -----------------------------------------------------------
@@ -392,15 +474,19 @@ void Backend::notify(const QString &title, const QString &body) {
 }
 
 bool Backend::applyOverrides(const QVariantList &overrides, QString *error) {
-    const QVariantList previous = m_overrides;
+    // Every real change is one undo step: keep what it replaced. m_applied is
+    // the state on disk, because callers mutate m_overrides before calling in.
+    if (m_applied != overrides)
+        writeSnapshot(m_applied);
     m_overrides = overrides;
     if (!writeBlockAndReload(error)) {
         // Keep in-memory state consistent with the (rolled-back) files so the
         // rejected change is not re-applied by the next commit().
-        m_overrides = previous;
+        m_overrides = m_applied;
         emit overridesChanged();
         return false;
     }
+    m_applied = overrides;
     writeStateJson();
     emit overridesChanged();
     return true;
