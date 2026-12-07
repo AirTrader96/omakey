@@ -28,8 +28,8 @@ ApplicationWindow {
     property bool helpVisible: false
 
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequences: [StandardKey.Quit]; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
     Shortcut { sequence: "/"; context: Qt.ApplicationShortcut; onActivated: searchField.forceActiveFocus() }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { if (dlgOverlay.visible) dlgOverlay.close() } }
 
     // The held modifiers as SUPER/SHIFT/CTRL/ALT tokens, read from the event's
     // authoritative modifier mask rather than from guessing each key.
@@ -674,6 +674,12 @@ ApplicationWindow {
 
                     Keys.onPressed: function (event) {
                         event.accepted = true
+                        // A bare Escape exits the recording submap and closes the
+                        // dialog (SUPER + Escape etc. still record as a combo).
+                        if (event.key === Qt.Key_Escape && !(event.modifiers & (Qt.MetaModifier | Qt.ShiftModifier | Qt.ControlModifier | Qt.AltModifier))) {
+                            dlgOverlay.close()
+                            return
+                        }
                         const k = keyToken(event.key)
                         if (k) {
                             // A real key completes the chord. Merge the accumulated
@@ -921,8 +927,8 @@ ApplicationWindow {
                     Label { text: qsTr("Focus search") }
                     Label { text: "?" ; font.family: "monospace"; color: "#e0af68" }
                     Label { text: qsTr("Show shortcuts") }
-                    Label { text: "Ctrl+Q" ; font.family: "monospace"; color: "#e0af68" }
-                    Label { text: qsTr("Quit") }
+                    Label { text: "Esc" ; font.family: "monospace"; color: "#e0af68" }
+                    Label { text: qsTr("Close dialog") }
                 }
 
                 SecondaryButton {

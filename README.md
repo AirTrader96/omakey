@@ -61,7 +61,7 @@ dependencies.
 | --- | ------ |
 | `/` | Focus search |
 | `?` | Show shortcuts |
-| `Ctrl+Q` | Quit |
+| `Esc` | Close dialog |
 
 ## How it writes
 
