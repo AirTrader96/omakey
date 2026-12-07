@@ -5,9 +5,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
-#include <QTimer>
 #include <QUrl>
-#include <QWindow>
 #include <QDir>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -90,17 +88,6 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
-
-    // A freshly launched Wayland window is not always focused by the
-    // compositor; request activation once the event loop runs so Hyprland's
-    // window-close keys (SUPER+W / SUPER+Q) act on omakey, not the previous
-    // window. Without this the window only becomes active after a click.
-    if (auto *window = qobject_cast<QWindow *>(engine.rootObjects().first())) {
-        QTimer::singleShot(0, window, [window] {
-            window->requestActivate();
-            window->raise();
-        });
-    }
 
     return app.exec();
 }

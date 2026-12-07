@@ -1113,5 +1113,23 @@ ApplicationWindow {
     Component.onCompleted: {
         refreshRows()
         backend.reload()
+        focusTimer.start()
+    }
+
+    // A freshly launched Wayland window is not always focused by the
+    // compositor; request activation (a few times, since a request made before
+    // the surface is mapped can be ignored) so Hyprland's window-close keys
+    // (SUPER+W / SUPER+Q) act on omakey rather than the previous window.
+    Timer {
+        id: focusTimer
+        interval: 150
+        running: false
+        repeat: true
+        property int tries: 0
+        onTriggered: {
+            win.requestActivate()
+            if (++tries >= 6)
+                stop()
+        }
     }
 }
