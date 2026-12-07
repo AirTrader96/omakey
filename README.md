@@ -4,8 +4,6 @@
 
 Rebind Omarchy and Hyprland keybindings without conflicts.
 
-![omakey](docs/omakey.png)
-
 omakey lists every active Hyprland/Omarchy keybinding, lets you rebind an
 action to a new combination, add new bindings, or unbind — with live conflict
 checking so a new combination can never silently shadow an existing one. It is
@@ -43,17 +41,50 @@ dependencies.
 
 ## Usage
 
-- **Rebind** — press *Rebind* on a row, then either click the recorder and
-  press the new combination, or type it (`SUPER + SHIFT + K`). A red label
-  appears the moment the combination is already taken.
-- **New binding** — *New binding* adds a launch, command, or profile-switch
-  action to a combination of your choice.
-- **Unbind** — press *Unbind* on a binding to free its combination. The unbound
-  function then appears under *My changes* so you can give it a new combination
-  (or delete the entry to restore the original).
-- **My changes** — lists what omakey added, so you can edit or delete it, or
-  *Reset all* to restore the defaults.
-- System keys (media keys, mouse and lid-switch binds) are shown read-only.
+### Rebind
+
+Press *Rebind* on a row, then either click the recorder and press the new
+combination, or type it (`SUPER + SHIFT + K`). A red label appears the moment
+the combination is already taken. If you take a combination that belongs to
+another function, that function is unbound and appears under *My changes* so
+you can give it a new free combination.
+
+### New binding
+
+*New binding* assigns a combination to a new action. There are three kinds:
+
+- **Launch app** — pick any installed application. If an app already has a
+  keybinding in Omarchy (for example a stock app like Obsidian), its current
+  combination is shown in gray next to the name, so you can see at a glance
+  which apps are already taken.
+- **Run command** — run any shell command, for example `systemctl suspend`, a
+  custom script, or an `omarchy-…` utility.
+- **Switch profile** — create a hotkey that cycles through your profiles in a
+  loop (see *Profiles* below).
+
+### Unbind
+
+Press *Unbind* on a binding to free its combination. The unbound function then
+appears under *My changes* so you can give it a new combination (or delete the
+entry to restore the original).
+
+### My changes
+
+Lists what omakey added, so you can edit or delete it, or *Reset all* to
+restore the defaults.
+
+### Profiles
+
+Profiles keep separate sets of changes and let you switch between them:
+
+- **Save current** stores the current changes under a name.
+- **Activate** switches to a saved profile.
+- The arrow buttons reorder profiles.
+- The *Default* profile is always present and cannot be deleted.
+- A *Switch profile* binding cycles through every profile in a loop, so one
+  hotkey can rotate between your setups.
+
+System keys (media keys, mouse and lid-switch binds) are shown read-only.
 
 ## How it writes
 
