@@ -56,6 +56,29 @@ ApplicationWindow {
         if (key >= Qt.Key_A && key <= Qt.Key_Z) return String.fromCharCode(65 + (key - Qt.Key_A))
         if (key >= Qt.Key_0 && key <= Qt.Key_9) return String(key - Qt.Key_0)
         if (key >= Qt.Key_F1 && key <= Qt.Key_F35) return "F" + (key - Qt.Key_F1 + 1)
+        // SHIFT turns the digit row and punctuation into their shifted symbols;
+        // map them back to the base keysym.
+        if (key === Qt.Key_Exclam) return "1"
+        if (key === Qt.Key_At) return "2"
+        if (key === Qt.Key_NumberSign) return "3"
+        if (key === Qt.Key_Dollar) return "4"
+        if (key === Qt.Key_Percent) return "5"
+        if (key === Qt.Key_AsciiCircum) return "6"
+        if (key === Qt.Key_Ampersand) return "7"
+        if (key === Qt.Key_Asterisk) return "8"
+        if (key === Qt.Key_ParenLeft) return "9"
+        if (key === Qt.Key_ParenRight) return "0"
+        if (key === Qt.Key_Less) return "COMMA"
+        if (key === Qt.Key_Greater) return "PERIOD"
+        if (key === Qt.Key_Question) return "SLASH"
+        if (key === Qt.Key_Underscore) return "MINUS"
+        if (key === Qt.Key_Plus) return "EQUAL"
+        if (key === Qt.Key_Colon) return "SEMICOLON"
+        if (key === Qt.Key_QuoteDbl) return "APOSTROPHE"
+        if (key === Qt.Key_BraceLeft) return "BRACKETLEFT"
+        if (key === Qt.Key_BraceRight) return "BRACKETRIGHT"
+        if (key === Qt.Key_Bar) return "BACKSLASH"
+        if (key === Qt.Key_AsciiTilde) return "GRAVE"
         // On a Russian (ЙЦУКЕН) layout letters and punctuation arrive as
         // Cyrillic; map the produced character back to the QWERTY keysym
         // Hyprland expects, so the recorder works without switching layout.
