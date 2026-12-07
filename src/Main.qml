@@ -643,7 +643,6 @@ ApplicationWindow {
                     color: "#111118"
                     border.color: recorder.activeFocus ? theme.accent : "#292e42"
                     border.width: 2
-                    focus: true
                     activeFocusOnTab: true
 
                     // Only block global binds while the recorder is actually
