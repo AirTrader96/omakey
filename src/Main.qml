@@ -11,9 +11,9 @@ ApplicationWindow {
     minimumHeight: 480
     visible: true
     title: "Omakey"
-    color: "#0e0e10"
+    color: theme.darkerBackground
 
-    Material.theme: Material.Dark
+    Material.theme: theme.dark ? Material.Dark : Material.Light
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
 
@@ -291,18 +291,18 @@ ApplicationWindow {
         if (!hasKey(c)) {
             // Modifiers alone are not a complete combination.
             conflictLabel.text = qsTr("Add a key")
-            conflictLabel.color = "#565f89"
+            conflictLabel.color = theme.darkForeground
             conflictLabel.visible = true
             return
         }
         const hit = backend.conflictFor(c, dlgMode === "rebind" ? dlgOldCombo : "")
         if (hit) {
             conflictLabel.text = qsTr("Conflict: %1").arg(hit)
-            conflictLabel.color = "#f7768e"
+            conflictLabel.color = theme.red
             conflictLabel.visible = true
         } else {
             conflictLabel.text = qsTr("No conflict")
-            conflictLabel.color = "#9ece6a"
+            conflictLabel.color = theme.green
             conflictLabel.visible = true
         }
     }
@@ -319,7 +319,7 @@ ApplicationWindow {
 
         if (!newCombo || !hasKey(newCombo)) {
             conflictLabel.text = qsTr("Enter a combination")
-            conflictLabel.color = "#f7768e"
+            conflictLabel.color = theme.red
             conflictLabel.visible = true
             return
         }
@@ -375,7 +375,7 @@ ApplicationWindow {
                 value = (dlgActionType === "launch") ? dlgActionValue : actionValueField.text.trim()
                 if (!value) {
                     conflictLabel.text = qsTr("Enter a value")
-                    conflictLabel.color = "#f7768e"
+                    conflictLabel.color = theme.red
                     conflictLabel.visible = true
                     return
                 }
@@ -421,7 +421,7 @@ ApplicationWindow {
                 }
                 Label {
                     text: backend.status
-                    color: "#7a7f95"
+                    color: theme.muted
                     elide: Text.ElideMiddle
                     Layout.maximumWidth: 220
                     visible: backend.status.length > 0
@@ -473,7 +473,7 @@ ApplicationWindow {
                 Label {
                     anchors.centerIn: parent
                     text: backend.busy ? qsTr("Loading…") : qsTr("Nothing found")
-                    color: "#565f89"
+                    color: theme.darkForeground
                     visible: rows.length === 0
                 }
 
@@ -481,8 +481,8 @@ ApplicationWindow {
                     width: listView.width
                     height: 54
                     radius: Math.min(4, theme.radius)
-                    color: (index % 2 === 0) ? "#16161e" : "#111118"
-                    border.color: "#1f2335"
+                    color: (index % 2 === 0) ? theme.background : theme.darkBackground
+                    border.color: theme.selection
                     border.width: 1
 
                     RowLayout {
@@ -496,12 +496,12 @@ ApplicationWindow {
                             Layout.preferredWidth: comboLabel.implicitWidth + 24
                             Layout.minimumWidth: 90
                             radius: Math.min(4, theme.radius)
-                            color: "#24283b"
+                            color: theme.lighterBackground
                             Label {
                                 id: comboLabel
                                 anchors.centerIn: parent
                                 text: activeTab === "all" ? modelData.combo : overrideSummary(modelData.override)
-                                color: "#e0af68"
+                                color: theme.accent
                                 font.family: "monospace"
                                 font.pixelSize: 12
                             }
@@ -514,7 +514,7 @@ ApplicationWindow {
                                 text: activeTab === "all" ? modelData.description : overrideDesc(modelData.override)
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
-                                color: "#c0caf5"
+                                color: theme.brightForeground
                                 font.pixelSize: 14
                             }
                             Label {
@@ -522,7 +522,7 @@ ApplicationWindow {
                                 text: modelData.arg
                                 elide: Text.ElideMiddle
                                 Layout.fillWidth: true
-                                color: "#565f89"
+                                color: theme.darkForeground
                                 font.pixelSize: 11
                                 font.family: "monospace"
                             }
@@ -531,7 +531,7 @@ ApplicationWindow {
                         Label {
                             visible: activeTab === "all" && modelData.system
                             text: qsTr("System")
-                            color: "#565f89"
+                            color: theme.darkForeground
                             font.pixelSize: 11
                         }
 
@@ -576,7 +576,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 wrapMode: Text.Wrap
-                color: "#c0caf5"
+                color: theme.brightForeground
                 text: qsTr("HOW TO USE OMAKEY") + "\n\n" +
                     qsTr("All bindings") + "\n" + qsTr("Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. Click the pencil to rebind or Unbind to remove. Changed bindings appear under My changes.") + "\n\n" +
                     qsTr("Rebinding a key") + "\n" + qsTr("Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.") + "\n\n" +
@@ -625,8 +625,8 @@ ApplicationWindow {
             width: 520
             anchors.centerIn: parent
             radius: theme.radius
-            color: "#1a1b26"
-            border.color: "#292e42"
+            color: theme.background
+            border.color: theme.selection
             border.width: 1
             height: dlgColumn.implicitHeight + 40
 
@@ -646,14 +646,14 @@ ApplicationWindow {
                 Label {
                     visible: dlgMode === "rebind" && dlgOldCombo.length > 0
                     text: qsTr("Old combination") + ":  " + dlgOldCombo
-                    color: "#a9b1d6"
+                    color: theme.foreground
                     font.family: "monospace"
                 }
 
                 Label {
                     visible: dlgMode === "rebind"
                     text: dlgKind === "lua" ? dlgArg : (dlgKind === "exec" ? dlgArg : qsTr("Custom action"))
-                    color: "#565f89"
+                    color: theme.darkForeground
                     font.family: "monospace"
                     elide: Text.ElideMiddle
                     Layout.fillWidth: true
@@ -671,7 +671,7 @@ ApplicationWindow {
                 Label {
                     text: qsTr("New combination")
                     font.pixelSize: 12
-                    color: "#565f89"
+                    color: theme.darkForeground
                 }
 
                 Rectangle {
@@ -679,8 +679,8 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 46
                     radius: Math.min(4, theme.radius)
-                    color: "#111118"
-                    border.color: recorder.activeFocus ? theme.accent : "#292e42"
+                    color: theme.darkBackground
+                    border.color: recorder.activeFocus ? theme.accent : theme.selection
                     border.width: 2
                     activeFocusOnTab: true
 
@@ -701,7 +701,7 @@ ApplicationWindow {
                     Label {
                         anchors.centerIn: parent
                         text: recorderCombo.length ? recorderCombo : qsTr("Hold modifiers and press a key")
-                        color: recorderCombo.length ? "#e0af68" : "#565f89"
+                        color: recorderCombo.length ? theme.accent : theme.darkForeground
                         font.family: recorderCombo.length ? "monospace" : ""
                     }
 
@@ -819,15 +819,15 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 36
                             radius: Math.min(4, theme.radius)
-                            color: "#24283b"
-                            border.color: "#292e42"
+                            color: theme.lighterBackground
+                            border.color: theme.selection
                             border.width: 1
                             Label {
                                 anchors.centerIn: parent
                                 text: selectedAppName
                                 elide: Text.ElideRight
                                 width: parent.width - 36
-                                color: "#c0caf5"
+                                color: theme.brightForeground
                                 font.pixelSize: 14
                             }
                             Label {
@@ -835,7 +835,7 @@ ApplicationWindow {
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "✕"
-                                color: clearMouse.containsMouse ? "#f7768e" : "#565f89"
+                                color: clearMouse.containsMouse ? theme.red : theme.darkForeground
                                 font.pixelSize: 14
                                 MouseArea {
                                     id: clearMouse
@@ -877,8 +877,8 @@ ApplicationWindow {
                                 width: appSuggest.width
                                 height: 40
                                 radius: Math.min(4, theme.radius)
-                                color: appMouse.containsMouse ? "#24283b" : "#111118"
-                                border.color: "#1f2335"
+                                color: appMouse.containsMouse ? theme.lighterBackground : theme.darkBackground
+                                border.color: theme.selection
                                 border.width: 1
                                 RowLayout {
                                     anchors.fill: parent
@@ -889,12 +889,12 @@ ApplicationWindow {
                                         text: modelData.name
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
-                                        color: "#c0caf5"
+                                        color: theme.brightForeground
                                     }
                                     Label {
                                         visible: modelData.boundCombo.length > 0
                                         text: modelData.boundCombo
-                                        color: "#565f89"
+                                        color: theme.darkForeground
                                         font.family: "monospace"
                                         font.pixelSize: 10
                                     }
@@ -1005,8 +1005,8 @@ ApplicationWindow {
                     width: profilesList.width
                     height: 44
                     radius: Math.min(4, theme.radius)
-                    color: modelData.active ? "#30354f" : "#111118"
-                    border.color: "#1f2335"
+                    color: modelData.active ? theme.lighterBackground : theme.darkBackground
+                    border.color: theme.selection
                     border.width: 1
                     RowLayout {
                         anchors.fill: parent
@@ -1017,11 +1017,11 @@ ApplicationWindow {
                             text: modelData.name === "Default" ? qsTr("Default") : modelData.name
                             Layout.fillWidth: true
                             elide: Text.ElideRight
-                            color: "#c0caf5"
+                            color: theme.brightForeground
                         }
                         Label {
                             text: qsTr("%n bindings", "", modelData.count)
-                            color: "#565f89"
+                            color: theme.darkForeground
                             font.pixelSize: 11
                             Layout.preferredWidth: 72
                             horizontalAlignment: Text.AlignRight
@@ -1033,7 +1033,7 @@ ApplicationWindow {
                             opacity: upMouse.containsMouse ? 1.0 : 0.4
                             Label {
                                 anchors.centerIn: parent
-                                text: "▲"; color: "#7a7f95"; font.pixelSize: 12
+                                text: "▲"; color: theme.muted; font.pixelSize: 12
                             }
                             ToolTip.visible: upMouse.containsMouse
                             ToolTip.text: qsTr("Move up")
@@ -1052,7 +1052,7 @@ ApplicationWindow {
                             opacity: downMouse.containsMouse ? 1.0 : 0.4
                             Label {
                                 anchors.centerIn: parent
-                                text: "▼"; color: "#7a7f95"; font.pixelSize: 12
+                                text: "▼"; color: theme.muted; font.pixelSize: 12
                             }
                             ToolTip.visible: downMouse.containsMouse
                             ToolTip.text: qsTr("Move down")

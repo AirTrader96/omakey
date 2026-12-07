@@ -105,7 +105,10 @@ write, and rolls back on any validation error.
 ```sh
 bin/build   # build into build/omakey
 bin/test    # run the offscreen Qt tests
+bin/smoke   # load the QML offscreen and fail on any warning
 ```
 
 The backend's normalization, record parsing and Lua generation are pure and
 unit-tested; the write/rollback path is exercised against a fake `hyprctl`.
+`bin/smoke` catches QML syntax and binding errors, which a C++ build cannot: a
+broken `.qml` compiles fine and only fails when the window opens.

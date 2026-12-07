@@ -26,6 +26,6 @@ Button {
         color: btn.enabled
             ? (btn.down ? Qt.darker(theme.accent, 1.15)
                         : (btn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent))
-            : "#3a3d4f"
+            : theme.darkBackground
     }
 }

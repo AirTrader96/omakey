@@ -1,0 +1,33 @@
+#!/bin/sh
+# Load the whole QML tree offscreen and fail on any QML warning or error.
+#
+# A QML syntax error is not a compile error: the C++ builds fine and the app
+# only dies at startup, which used to mean launching it by hand to find out.
+# This runs the real binary with no display and treats any QML diagnostic as a
+# failure, so a broken binding is caught before packaging.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+
+"$ROOT/bin/build" >/dev/null
+
+LOG="$(mktemp)"
+trap 'rm -f "$LOG"' EXIT
+
+# The app exits by SIGTERM from timeout, which is expected; only the log is
+# under test here.
+QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 \
+    timeout -s TERM 8 "$ROOT/build/omakey" >/dev/null 2>"$LOG" || true
+
+# Everything QML reports about its own loading carries a qrc:/ location.
+if grep -nE 'qrc:/[^ ]*\.qml:[0-9]+' "$LOG"; then
+    echo "SMOKE FAILED: QML reported a problem (see above)" >&2
+    exit 1
+fi
+
+if grep -nE 'failed to load component|is not defined|Cannot assign|Unable to assign|TypeError' "$LOG"; then
+    echo "SMOKE FAILED: see above" >&2
+    exit 1
+fi
+
+echo "SMOKE OK: the QML loaded with no warnings"

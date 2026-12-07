@@ -215,6 +215,44 @@ private slots:
         QCOMPARE(theme.accentForeground(), QString("white"));
     }
 
+    // The app draws with the theme's own palette, not a baked-in one, so a
+    // theme switch has to reach every colour and the light/dark side too.
+    void themeReadsWholePalette()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("theme");
+        QFile colors(dir.path() + "/theme/colors.toml");
+        QVERIFY(colors.open(QIODevice::WriteOnly));
+        colors.write("mode = \"light\"\n"
+                     "accent = \"#1e66f5\"\n"
+                     "background = \"#eff1f5\"\n"
+                     "darker_background = \"#d7d8dc\"\n"
+                     "foreground = \"#4c4f69\"\n"
+                     "bright_foreground = \"#5c5f77\"\n"
+                     "red = \"#d20f39\"\n"
+                     "selection = \"#ccd0da\"\n");
+        colors.close();
+
+        Theme theme(dir.path());
+        QVERIFY(!theme.isDark());
+        QCOMPARE(theme.background(), QString("#eff1f5"));
+        QCOMPARE(theme.darkerBackground(), QString("#d7d8dc"));
+        QCOMPARE(theme.foreground(), QString("#4c4f69"));
+        QCOMPARE(theme.brightForeground(), QString("#5c5f77"));
+        QCOMPARE(theme.red(), QString("#d20f39"));
+        QCOMPARE(theme.selection(), QString("#ccd0da"));
+        // A key the theme omits keeps Omarchy's default rather than going blank.
+        QCOMPARE(theme.green(), Theme::defaultColor("green"));
+    }
+
+    // A theme with no mode is dark, which is Omarchy's default.
+    void themeDefaultsToDark()
+    {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QVERIFY(theme.isDark());
+    }
+
     // ---- translator -----------------------------------------------------
     void translatorFallsBackToEnglish()
     {
