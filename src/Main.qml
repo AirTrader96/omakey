@@ -51,10 +51,26 @@ ApplicationWindow {
         return ""
     }
 
-    function keyToken(key) {
+    function keyToken(event) {
+        const key = event.key
         if (key >= Qt.Key_A && key <= Qt.Key_Z) return String.fromCharCode(65 + (key - Qt.Key_A))
         if (key >= Qt.Key_0 && key <= Qt.Key_9) return String(key - Qt.Key_0)
         if (key >= Qt.Key_F1 && key <= Qt.Key_F35) return "F" + (key - Qt.Key_F1 + 1)
+        // On a Russian (ЙЦУКЕН) layout letters and punctuation arrive as
+        // Cyrillic; map the produced character back to the QWERTY keysym
+        // Hyprland expects, so the recorder works without switching layout.
+        const t = event.text
+        if (t.length === 1) {
+            const c = t.toLowerCase()
+            const cyr = {
+                "й":"Q","ц":"W","у":"E","к":"R","е":"T","н":"Y","г":"U","ш":"I","щ":"O","з":"P",
+                "ф":"A","ы":"S","в":"D","а":"F","п":"G","р":"H","о":"J","л":"K","д":"L",
+                "ж":"SEMICOLON","э":"APOSTROPHE",
+                "я":"Z","ч":"X","с":"C","м":"V","и":"B","т":"N","ь":"M",
+                "б":"COMMA","ю":"PERIOD","х":"BRACKETLEFT","ъ":"BRACKETRIGHT","ё":"GRAVE"
+            }
+            if (cyr[c]) return cyr[c]
+        }
         switch (key) {
         case Qt.Key_Space: return "SPACE"
         case Qt.Key_Return: case Qt.Key_Enter: return "RETURN"
@@ -676,7 +692,7 @@ ApplicationWindow {
                             dlgOverlay.close()
                             return
                         }
-                        const k = keyToken(event.key)
+                        const k = keyToken(event)
                         if (k) {
                             // A real key completes the chord. Merge the accumulated
                             // modifiers with the event's mask (union), so none is
