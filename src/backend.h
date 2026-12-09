@@ -30,6 +30,7 @@ class Backend : public QObject {
 
 public:
     explicit Backend(const QString &bindingsFile = {}, const QString &stateFile = {}, QObject *parent = nullptr);
+    ~Backend() override;
 
     QVariantList bindings() const { return m_bindings; }
     QVariantList overrides() const { return m_overrides; }
@@ -92,12 +93,15 @@ private:
     static void pruneSnapshots(const QString &directory, int keep);
     void writeProfiles();
     void syncActiveProfile();
-    bool applyOverrides(const QVariantList &overrides, QString *error);
+    void applyOverrides(const QVariantList &overrides);
     void notify(const QString &title, const QString &body);
     void onMenuFinished();
     void scheduleReload();
     void writeStateJson();
-    bool writeBlockAndReload(QString *error);
+    bool writeBlock(QString *error);
+    void startValidation();
+    void finishValidation(int gen, bool ok, const QString &error);
+    void rollbackConfig();
     void commit();
     void setStatus(const QString &s);
     void setBusy(bool b);
@@ -120,6 +124,21 @@ private:
     QString m_status;
     QString m_menuOutput;
     bool m_busy = false;
+
+    // The write is synchronous (a local file write takes microseconds) but the
+    // hyprctl validation that follows it is not: it runs on these two processes
+    // so the window keeps painting while Hyprland reloads.
+    QProcess m_validateReload;
+    QProcess m_validateErrors;
+    QTimer m_validateTimeout;
+    QString m_pendingBackup;
+    bool m_pendingWrote = false;
+    bool m_pendingRestore = false;
+    // A killed or superseded process still emits finished, and its signal can
+    // arrive after the next attempt has started. Each attempt carries a number
+    // so a stale result is ignored instead of settling the wrong change.
+    int m_validateGen = 0;
+    QString m_pendingProfile;
 
     QProcess m_menuProcess;
     QTimer m_menuTimeout;

@@ -15,6 +15,7 @@
   "Add a key": "Добавьте клавишу",
   "Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.": "Добавляет бинд для незанятого сочетания. Выберите: Запуск приложения (список с поиском, уже назначенные показывают сочетание серым), Выполнить команду (shell-команда) или Переключить профиль (цикл профилей omakey). Запишите или введите клавиши, затем сохраните.",
   "All bindings": "Все бинды",
+  "Applying…": "Применяю…",
   "Backup not found": "Резервная копия не найдена",
   "Backup restored": "Резервная копия восстановлена",
   "Cancel": "Отмена",
@@ -84,6 +85,10 @@
   "Unbound:": "Снято:",
   "While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.": "При записи глобальные бинды временно отключаются. Зажмите все модификаторы и нажмите основную клавишу. До 4 клавиш (например SUPER + SHIFT + CTRL + K). Можно также ввести вручную.",
   "e.g. systemctl suspend": "например systemctl suspend",
+  "hyprctl configerrors failed": "hyprctl configerrors не сработал",
+  "hyprctl did not answer": "hyprctl не ответил",
+  "hyprctl not found": "hyprctl не найден",
+  "hyprctl reload failed": "hyprctl reload не сработал",
   "instead of %1": "вместо %1",
   "unbound": "снято"
 }

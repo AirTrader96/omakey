@@ -148,6 +148,56 @@ Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject 
         }
     });
 
+    // Validation runs as two short lived hyprctl calls, chained: reload first,
+    // then configerrors. A hung hyprctl must not leave the window busy forever,
+    // so the watchdog kills it and reports the failure.
+    m_validateTimeout.setSingleShot(true);
+    m_validateTimeout.setInterval(15000);
+    connect(&m_validateTimeout, &QTimer::timeout, this, [this] {
+        const int gen = m_validateGen;
+        m_validateReload.kill();
+        m_validateErrors.kill();
+        finishValidation(gen, false, tr("hyprctl did not answer"));
+    });
+    connect(&m_validateReload, &QProcess::finished, this, [this](int, QProcess::ExitStatus status) {
+        const int gen = m_validateReload.property("omakeyGen").toInt();
+        if (gen != m_validateGen)
+            return;
+        const QString out = QString::fromUtf8(m_validateReload.readAllStandardOutput()) +
+                            QString::fromUtf8(m_validateReload.readAllStandardError());
+        if (status != QProcess::NormalExit || out.trimmed().toLower() != "ok") {
+            finishValidation(gen, false, out.trimmed().isEmpty() ? tr("hyprctl reload failed") : out.trimmed());
+            return;
+        }
+        m_validateErrors.setProperty("omakeyGen", gen);
+        m_validateErrors.setProcessEnvironment(backendEnv());
+        m_validateErrors.start("hyprctl", {"configerrors"});
+    });
+    connect(&m_validateReload, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err) {
+        if (err == QProcess::FailedToStart)
+            finishValidation(m_validateGen, false, tr("hyprctl not found"));
+    });
+    connect(&m_validateErrors, &QProcess::finished, this, [this](int, QProcess::ExitStatus status) {
+        const int gen = m_validateErrors.property("omakeyGen").toInt();
+        if (gen != m_validateGen)
+            return;
+        const QString out = QString::fromUtf8(m_validateErrors.readAllStandardOutput()) +
+                            QString::fromUtf8(m_validateErrors.readAllStandardError());
+        if (status != QProcess::NormalExit) {
+            finishValidation(gen, false, tr("hyprctl configerrors failed"));
+            return;
+        }
+        if (!out.trimmed().isEmpty()) {
+            finishValidation(gen, false, out.trimmed());
+            return;
+        }
+        finishValidation(gen, true, QString());
+    });
+    connect(&m_validateErrors, &QProcess::errorOccurred, this, [this](QProcess::ProcessError err) {
+        if (err == QProcess::FailedToStart)
+            finishValidation(m_validateGen, false, tr("hyprctl not found"));
+    });
+
     // Auto-refresh the list when the config changes underneath us — another
     // tool writes bindings.lua, a package adds a binding, or the user edits by
     // hand. The debounce coalesces bursts (a save writes several files) and
@@ -174,6 +224,22 @@ Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject 
     ensureManagedBlock();
 }
 
+Backend::~Backend() {
+    // The validation processes outlive a single call, so they have to be
+    // stopped rather than left running into the destructor.
+    m_validateTimeout.stop();
+    for (QProcess *p : {&m_validateReload, &m_validateErrors}) {
+        if (p->state() != QProcess::NotRunning) {
+            p->kill();
+            p->waitForFinished(1000);
+        }
+    }
+    if (m_menuProcess.state() != QProcess::NotRunning) {
+        m_menuProcess.kill();
+        m_menuProcess.waitForFinished(1000);
+    }
+}
+
 // Make sure the managed block (which registers the recording submap) exists in
 // bindings.lua even before the user's first save, so recording works right away.
 void Backend::ensureManagedBlock() {
@@ -186,8 +252,7 @@ void Backend::ensureManagedBlock() {
     f.close();
     if (hasBlock)
         return;
-    QString error;
-    writeBlockAndReload(&error);
+    applyOverrides(m_overrides);
 }
 
 void Backend::loadApps() {
@@ -406,18 +471,10 @@ void Backend::restoreBackup(const QString &id) {
     const QVariantList restored = QJsonDocument::fromJson(f.readAll()).object().value("overrides").toArray().toVariantList();
     f.close();
 
-    setBusy(true);
     // applyOverrides snapshots the state this restore replaces, so a restore is
-    // itself undoable.
-    QString error;
-    if (!applyOverrides(restored, &error)) {
-        setStatus(tr("Error: %1").arg(error));
-        setBusy(false);
-        return;
-    }
-    syncActiveProfile();
-    setBusy(false);
-    setStatus(tr("Backup restored"));
+    // itself undoable; finishValidation reports the outcome.
+    m_pendingRestore = true;
+    applyOverrides(restored);
 }
 
 // ---- profiles -----------------------------------------------------------
@@ -473,23 +530,111 @@ void Backend::notify(const QString &title, const QString &body) {
     QProcess::startDetached("notify-send", {"--app-name=Omakey", title, body});
 }
 
-bool Backend::applyOverrides(const QVariantList &overrides, QString *error) {
-    // Every real change is one undo step: keep what it replaced. m_applied is
-    // the state on disk, because callers mutate m_overrides before calling in.
+// Apply a change: snapshot what it replaces, write the file, then validate it
+// without blocking. The outcome arrives in finishValidation(), which is also
+// where the state file, the active profile and the status line are settled, so
+// there is exactly one place that decides whether a change "happened".
+void Backend::applyOverrides(const QVariantList &overrides) {
     if (m_applied != overrides)
         writeSnapshot(m_applied);
     m_overrides = overrides;
-    if (!writeBlockAndReload(error)) {
-        // Keep in-memory state consistent with the (rolled-back) files so the
-        // rejected change is not re-applied by the next commit().
-        m_overrides = m_applied;
-        emit overridesChanged();
-        return false;
-    }
-    m_applied = overrides;
-    writeStateJson();
     emit overridesChanged();
-    return true;
+
+    // A newer change supersedes a validation still in flight: stop it so its
+    // outcome cannot overwrite the one being applied now. The attempt number
+    // moves first, because kill() can deliver the old finished signal while
+    // waiting below, and it must not settle the change being applied.
+    ++m_validateGen;
+    m_validateTimeout.stop();
+    for (QProcess *p : {&m_validateReload, &m_validateErrors}) {
+        if (p->state() != QProcess::NotRunning) {
+            p->kill();
+            // start() refuses to run while the old process is still alive, so
+            // wait for it to actually go before reusing the object.
+            p->waitForFinished(1000);
+        }
+    }
+
+    setBusy(true);
+    setStatus(tr("Applying…"));
+
+    QString error;
+    if (!writeBlock(&error)) {
+        m_overrides = m_applied;
+        m_pendingProfile.clear();
+        m_pendingRestore = false;
+        emit overridesChanged();
+        setStatus(tr("Error: %1").arg(error));
+        setBusy(false);
+        return;
+    }
+    if (!m_pendingWrote) {
+        // Nothing on disk changed, so there is nothing to validate.
+        finishValidation(m_validateGen, true, QString());
+        return;
+    }
+    startValidation();
+}
+
+void Backend::startValidation() {
+    ++m_validateGen;
+    m_validateTimeout.start();
+    m_validateReload.setProperty("omakeyGen", m_validateGen);
+    m_validateReload.setProcessEnvironment(backendEnv());
+    m_validateReload.start("hyprctl", {"reload"});
+}
+
+// Put the previous file back and reload it. Only the error path pays for the
+// blocking reload, so the happy path never stalls the window.
+void Backend::rollbackConfig() {
+    if (!m_pendingWrote)
+        return;
+    QFile::remove(m_bindingsFile);
+    QFile::copy(m_pendingBackup, m_bindingsFile);
+    QProcess restore;
+    restore.setProcessEnvironment(backendEnv());
+    restore.start("hyprctl", {"reload"});
+    restore.waitForFinished(8000);
+    m_pendingWrote = false;
+}
+
+void Backend::finishValidation(int gen, bool ok, const QString &error) {
+    // A killed, timed-out or superseded process still reports an outcome; only
+    // the attempt that is current may settle it.
+    if (gen != m_validateGen)
+        return;
+    m_validateTimeout.stop();
+
+    if (!ok) {
+        rollbackConfig();
+        m_overrides = m_applied;
+        m_pendingProfile.clear();
+        m_pendingRestore = false;
+        emit overridesChanged();
+        setStatus(tr("Error: %1").arg(error));
+        setBusy(false);
+        return;
+    }
+
+    m_applied = m_overrides;
+    m_pendingWrote = false;
+    writeStateJson();
+
+    if (!m_pendingProfile.isEmpty()) {
+        const QString name = m_pendingProfile;
+        m_pendingProfile.clear();
+        m_activeProfile = name;
+        writeProfiles();
+        emit profilesChanged();
+        notify("Omakey", tr("Profile switched: %1").arg(name));
+    } else {
+        syncActiveProfile();
+    }
+
+    setStatus(m_pendingRestore ? tr("Backup restored") : tr("Changes applied"));
+    m_pendingRestore = false;
+    setBusy(false);
+    scheduleReload();
 }
 
 // Create the baseline profile from the user's current configuration the first
@@ -536,16 +681,11 @@ void Backend::loadProfile(const QString &name) {
     for (const QVariant &v : m_profiles) {
         const QVariantMap p = v.toMap();
         if (p.value("name").toString() == name) {
-            QString error;
-            if (applyOverrides(p.value("overrides").toList(), &error)) {
-                m_activeProfile = name;
-                writeProfiles();
-                emit profilesChanged();
-                notify("Omakey", tr("Profile switched: %1").arg(name));
-                scheduleReload();
-            } else {
-                setStatus(tr("Error: %1").arg(error));
-            }
+            // The switch is confirmed in finishValidation once Hyprland has
+            // accepted the configuration, so a failed switch never shows the
+            // new profile as active.
+            m_pendingProfile = name;
+            applyOverrides(p.value("overrides").toList());
             return;
         }
     }
@@ -1006,7 +1146,7 @@ QString Backend::comboForApp(const QString &appId) const {
 
 // ---- writing -------------------------------------------------------------
 
-bool Backend::writeBlockAndReload(QString *error) {
+bool Backend::writeBlock(QString *error) {
     // Milliseconds keep two saves in the same second from colliding on one
     // backup name; QFile::copy refuses to overwrite, so a collision would
     // silently keep the older backup and roll back to the wrong state.
@@ -1126,62 +1266,16 @@ bool Backend::writeBlockAndReload(QString *error) {
         wrote = true;
     }
 
-    // Validate. Hyprland reloads on save automatically, but force it and then
-    // check configerrors; anything reported rolls the previous file back.
-    if (wrote) {
-        QProcess reload;
-        reload.setProcessEnvironment(backendEnv());
-        reload.start("hyprctl", {"reload"});
-        const bool reloadStarted = reload.waitForStarted(3000);
-        reload.waitForFinished(8000);
-        const QString reloadOut = QString::fromUtf8(reload.readAllStandardOutput()) +
-                                  QString::fromUtf8(reload.readAllStandardError());
-
-        QProcess errors;
-        errors.setProcessEnvironment(backendEnv());
-        errors.start("hyprctl", {"configerrors"});
-        const bool errorsStarted = errors.waitForStarted(3000);
-        errors.waitForFinished(8000);
-        const QString errorsOut = QString::fromUtf8(errors.readAllStandardOutput()) +
-                                  QString::fromUtf8(errors.readAllStandardError());
-
-        const bool reloadOk = reloadStarted && reloadOut.trimmed().toLower() == "ok";
-        const bool errorsOk = errorsStarted && errorsOut.trimmed().isEmpty();
-
-        if (!reloadOk || !errorsOk) {
-            // Roll back and reload the restored config. The backup was verified
-            // above, so this copy is expected to succeed.
-            QFile::remove(m_bindingsFile);
-            if (!QFile::copy(backup, m_bindingsFile)) {
-                // Extremely unlikely, but avoid silently losing the config.
-                if (error)
-                    *error = tr("Cannot restore %1").arg(m_bindingsFile);
-                return false;
-            }
-            QProcess restore;
-            restore.setProcessEnvironment(backendEnv());
-            restore.start("hyprctl", {"reload"});
-            restore.waitForStarted(3000);
-            restore.waitForFinished(8000);
-            if (error)
-                *error = !reloadOk ? reloadOut.trimmed() : errorsOut.trimmed();
-            return false;
-        }
-    }
+    // The write is done; validating it is a separate, asynchronous step so the
+    // window keeps painting while Hyprland reloads.
+    m_pendingBackup = backup;
+    m_pendingWrote = wrote;
 
     return true;
 }
 
 void Backend::commit() {
-    setBusy(true);
-    QString error;
-    const bool ok = applyOverrides(m_overrides, &error);
-    setStatus(ok ? tr("Changes applied") : tr("Error: %1").arg(error));
-    setBusy(false);
-    if (ok) {
-        syncActiveProfile();
-        scheduleReload();
-    }
+    applyOverrides(m_overrides);
 }
 
 // Reconcile a new override against the existing list so the model never keeps

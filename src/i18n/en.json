@@ -11,6 +11,7 @@
   "Add a key": "Add a key",
   "Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.": "Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.",
   "All bindings": "All bindings",
+  "Applying…": "Applying…",
   "Backup not found": "Backup not found",
   "Backup restored": "Backup restored",
   "Cancel": "Cancel",
@@ -80,6 +81,10 @@
   "Unbound:": "Unbound:",
   "While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.": "While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.",
   "e.g. systemctl suspend": "e.g. systemctl suspend",
+  "hyprctl configerrors failed": "hyprctl configerrors failed",
+  "hyprctl did not answer": "hyprctl did not answer",
+  "hyprctl not found": "hyprctl not found",
+  "hyprctl reload failed": "hyprctl reload failed",
   "instead of %1": "instead of %1",
   "unbound": "unbound"
 }
