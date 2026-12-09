@@ -25,6 +25,19 @@ ApplicationWindow {
 
     property string activeTab: "all"
     property var rows: []
+    property var helpSections: [
+        { title: qsTr("All bindings"), body: qsTr("Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. The pencil icon rebinds a key, and the broken-chain icon (tooltip Unbind) removes its binding. Changed bindings appear under My changes.") },
+        { title: qsTr("Rebinding a key"), body: qsTr("Click the pencil icon on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type it manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.") },
+        { title: qsTr("Recording a combination"), body: qsTr("While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.") },
+        { title: qsTr("My changes"), body: qsTr("Lists only your modifications — rebinds, new bindings and unbound keys. Use the pencil icon to edit a change and the trash icon to delete it; both have tooltips. Editing an unbound key assigns it a new combination. Deleting restores the original Omarchy binding.") },
+        { title: qsTr("New binding"), body: qsTr("Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.") },
+        { title: qsTr("Profiles"), body: qsTr("Save different sets of changes and switch between them: Save current stores your setup, Activate switches profiles, and the arrow buttons reorder them. Default is always present and cannot be deleted. A Switch profile binding cycles through every profile in a loop. Export and Import move every profile as one JSON file; Import asks for confirmation before replacing the current profiles.") },
+        { title: qsTr("History"), body: qsTr("Every save, profile switch and restore keeps the previous state. History lists the last 20 states, newest first. Restore applies one as a normal change, so it can be undone too.") },
+        { title: qsTr("Importing profiles"), body: qsTr("A profile export can contain Lua actions, which run with your permissions. Import shows a confirmation with an Allow Lua actions checkbox; leave it off for files you did not create, and a plain import refuses those files. Before replacing them, the current profiles.json is backed up next to it.") },
+        { title: qsTr("Reset all"), body: qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") },
+        { title: qsTr("Persistence"), body: qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.") },
+        { title: qsTr("Uninstalling"), body: qsTr("Removing the package switches omakey's changes off on the next reload: every combination it rebound goes back to what it was before, and anything you wrote by hand is left alone. Your profiles are kept, so installing omakey again brings the setup back.") }
+    ]
 
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { if (dlgOverlay.visible) dlgOverlay.close() } }
 
@@ -158,9 +171,10 @@ ApplicationWindow {
                 const hay = (b.combo + " " + b.description).toLowerCase()
                 if (q && hay.indexOf(q) < 0) continue
                 arr.push({
-                    combo: b.combo, canon: b.canon, description: b.description,
-                    kind: b.kind, arg: b.arg, system: b.system,
-                    rebindable: b.rebindable, state: bindingState(b.canon)
+                    combo: b.combo || "", canon: b.canon || "",
+                    description: b.description || "", kind: b.kind || "",
+                    arg: b.arg || "", system: b.system === true,
+                    rebindable: b.rebindable === true, state: bindingState(b.canon)
                 })
             }
             // An unbound function disappears from the live keybinding list;
@@ -564,7 +578,7 @@ ApplicationWindow {
                             Label {
                                 id: comboLabel
                                 anchors.centerIn: parent
-                                text: activeTab === "all" ? modelData.combo : overrideSummary(modelData.override)
+                                text: activeTab === "all" ? (modelData.combo || "") : overrideSummary(modelData.override)
                                 color: theme.accent
                                 font.family: "monospace"
                                 font.pixelSize: 12
@@ -575,7 +589,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 1
                             Label {
-                                text: activeTab === "all" ? modelData.description : overrideDesc(modelData.override)
+                                text: activeTab === "all" ? (modelData.description || "") : overrideDesc(modelData.override)
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                                 color: theme.brightForeground
@@ -583,7 +597,7 @@ ApplicationWindow {
                             }
                             Label {
                                 visible: activeTab === "all" && (modelData.kind === "exec" || modelData.kind === "lua")
-                                text: modelData.arg
+                                text: modelData.arg || ""
                                 elide: Text.ElideMiddle
                                 Layout.fillWidth: true
                                 color: theme.darkForeground
@@ -611,7 +625,7 @@ ApplicationWindow {
                         }
 
                         Label {
-                            visible: activeTab === "all" && modelData.system && !modelData.state
+                            visible: activeTab === "all" && modelData.system === true && !modelData.state
                             text: qsTr("System")
                             color: theme.darkForeground
                             font.pixelSize: 11
@@ -623,19 +637,19 @@ ApplicationWindow {
                             IconButton {
                                 icon.source: "qrc:/icons/edit.svg"
                                 tip: qsTr("Rebind")
-                                visible: modelData.rebindable && modelData.state !== "unbound"
+                                visible: modelData.rebindable === true && modelData.state !== "unbound"
                                 onClicked: openRebind(modelData)
                             }
                             IconButton {
                                 icon.source: "qrc:/icons/unlink.svg"
                                 tip: qsTr("Unbind")
-                                visible: !modelData.system && modelData.state !== "unbound"
+                                visible: modelData.system !== true && modelData.state !== "unbound"
                                 onClicked: backend.saveOverride({
                                     type: "unbind",
                                     old_combo: modelData.canon,
-                                    description: modelData.description,
-                                    kind: modelData.kind,
-                                    arg: modelData.arg
+                                    description: modelData.description || "",
+                                    kind: modelData.kind || "",
+                                    arg: modelData.arg || ""
                                 }, -1)
                             }
                         }
@@ -672,22 +686,43 @@ ApplicationWindow {
                             ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
                 }
 
-                Label {
+                Column {
                     width: helpScroll.availableWidth
-                    wrapMode: Text.Wrap
-                    color: theme.brightForeground
-                    text: qsTr("HOW TO USE OMAKEY") + "\n\n" +
-                        qsTr("All bindings") + "\n" + qsTr("Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. The pencil icon rebinds a key, and the broken-chain icon (tooltip Unbind) removes its binding. Changed bindings appear under My changes.") + "\n\n" +
-                        qsTr("Rebinding a key") + "\n" + qsTr("Click the pencil icon on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type it manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.") + "\n\n" +
-                        qsTr("Recording a combination") + "\n" + qsTr("While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.") + "\n\n" +
-                        qsTr("My changes") + "\n" + qsTr("Lists only your modifications — rebinds, new bindings and unbound keys. Use the pencil icon to edit a change and the trash icon to delete it; both have tooltips. Editing an unbound key assigns it a new combination. Deleting restores the original Omarchy binding.") + "\n\n" +
-                        qsTr("New binding") + "\n" + qsTr("Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.") + "\n\n" +
-                        qsTr("Profiles") + "\n" + qsTr("Save different sets of changes and switch between them: Save current stores your setup, Activate switches profiles, and the arrow buttons reorder them. Default is always present and cannot be deleted. A Switch profile binding cycles through every profile in a loop. Export and Import move every profile as one JSON file; Import asks for confirmation before replacing the current profiles.") + "\n\n" +
-                        qsTr("History") + "\n" + qsTr("Every save, profile switch and restore keeps the previous state. History lists the last 20 states, newest first. Restore applies one as a normal change, so it can be undone too.") + "\n\n" +
-                        qsTr("Importing profiles") + "\n" + qsTr("A profile export can contain Lua actions, which run with your permissions. Import shows a confirmation with an Allow Lua actions checkbox; leave it off for files you did not create, and a plain import refuses those files. Before replacing them, the current profiles.json is backed up next to it.") + "\n\n" +
-                        qsTr("Reset all") + "\n" + qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") + "\n\n" +
-                        qsTr("Persistence") + "\n" + qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.") + "\n\n" +
-                        qsTr("Uninstalling") + "\n" + qsTr("Removing the package switches omakey's changes off on the next reload: every combination it rebound goes back to what it was before, and anything you wrote by hand is left alone. Your profiles are kept, so installing omakey again brings the setup back.")
+                    spacing: 16
+
+                    Label {
+                        text: qsTr("HOW TO USE OMAKEY")
+                        font.pixelSize: 22
+                        font.bold: true
+                        color: theme.brightForeground
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                    }
+
+                    Repeater {
+                        model: helpSections
+                        delegate: Column {
+                            width: helpScroll.availableWidth
+                            spacing: 5
+
+                            Label {
+                                text: modelData.title
+                                font.pixelSize: 17
+                                font.bold: true
+                                color: theme.brightForeground
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                            }
+                            Label {
+                                text: modelData.body
+                                font.pixelSize: 13
+                                lineHeight: 1.3
+                                color: theme.foreground
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
                 }
             }
         }
