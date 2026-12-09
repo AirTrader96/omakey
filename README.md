@@ -122,6 +122,11 @@ the timestamped backups, and the themed icon overlay. Profile files you
 exported elsewhere are left untouched. Package removal then deletes the binary,
 the desktop entry and the packaged icon.
 
+Removing the package from Omarchy's package menu runs the same cleanup
+automatically: a pre-remove script invokes `omakey --uninstall` for the user who
+started the removal before pacman deletes the binary. The manual command above
+is still the safe path when removing with pacman directly or from a root shell.
+
 ## How it writes
 
 omakey appends its bindings as a single managed block:
