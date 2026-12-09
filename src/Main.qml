@@ -147,6 +147,15 @@ ApplicationWindow {
             .join(" + ")
     }
 
+    // Function identity for matching an unbound override with the live row of
+    // the same function. A combo is not an identity: the combo of an unbound
+    // function can be taken by another function, and then both still deserve a
+    // row in All bindings (one Unbound, one Changed).
+    function bindingIdentity(b) {
+        return String(b.description || "") + "\u0001" +
+               String(b.kind || "") + "\u0001" + String(b.arg || "")
+    }
+
     function bindingState(canon) {
         const key = comboKey(canon)
         let changed = false
@@ -164,10 +173,10 @@ ApplicationWindow {
         const q = searchField.text.toLowerCase()
         const arr = []
         if (activeTab === "all") {
-            const seen = {}
+            const seenFunctions = {}
             for (let i = 0; i < backend.bindings.length; i++) {
                 const b = backend.bindings[i]
-                seen[comboKey(b.canon)] = true
+                seenFunctions[bindingIdentity(b)] = true
                 const hay = (b.combo + " " + b.description).toLowerCase()
                 if (q && hay.indexOf(q) < 0) continue
                 arr.push({
@@ -184,13 +193,16 @@ ApplicationWindow {
                 const o = backend.overrides[j]
                 if (o.type !== "unbind")
                     continue
-                const key = comboKey(o.old_combo)
-                if (seen[key])
+                // Zoom out by function, not by combo: the freed combo may now
+                // belong to the function that took it, but this one is still
+                // unbound and must not silently vanish from All bindings.
+                const fn = bindingIdentity(o)
+                if (seenFunctions[fn])
                     continue
                 const hay = ((o.old_combo || "") + " " + (o.description || "")).toLowerCase()
                 if (q && hay.indexOf(q) < 0)
                     continue
-                seen[key] = true
+                seenFunctions[fn] = true
                 arr.push({
                     combo: o.old_combo || "", canon: o.old_combo || "",
                     description: o.description || "", kind: o.kind || "",
