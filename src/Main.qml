@@ -125,15 +125,64 @@ ApplicationWindow {
         return ""
     }
 
+    // Canonical enough for comparing a row with an override: case and spaces
+    // are normalized, but modifier order is left to the backend.
+    function comboKey(c) {
+        return String(c || "").toUpperCase().split("+")
+            .map(function (part) { return part.trim() })
+            .filter(function (part) { return part.length > 0 })
+            .join(" + ")
+    }
+
+    function bindingState(canon) {
+        const key = comboKey(canon)
+        let changed = false
+        for (let i = 0; i < backend.overrides.length; i++) {
+            const o = backend.overrides[i]
+            if (o.type === "unbind" && comboKey(o.old_combo) === key)
+                return "unbound"
+            if ((o.type === "rebind" || o.type === "add") && comboKey(o.new_combo) === key)
+                changed = true
+        }
+        return changed ? "changed" : ""
+    }
+
     function refreshRows() {
         const q = searchField.text.toLowerCase()
         const arr = []
         if (activeTab === "all") {
+            const seen = {}
             for (let i = 0; i < backend.bindings.length; i++) {
                 const b = backend.bindings[i]
+                seen[comboKey(b.canon)] = true
                 const hay = (b.combo + " " + b.description).toLowerCase()
                 if (q && hay.indexOf(q) < 0) continue
-                arr.push(b)
+                arr.push({
+                    combo: b.combo, canon: b.canon, description: b.description,
+                    kind: b.kind, arg: b.arg, system: b.system,
+                    rebindable: b.rebindable, state: bindingState(b.canon)
+                })
+            }
+            // An unbound function disappears from the live keybinding list;
+            // keep it visible in All bindings with an explicit "Unbound" badge
+            // so the change is not invisible unless the user switches tabs.
+            for (let j = 0; j < backend.overrides.length; j++) {
+                const o = backend.overrides[j]
+                if (o.type !== "unbind")
+                    continue
+                const key = comboKey(o.old_combo)
+                if (seen[key])
+                    continue
+                const hay = ((o.old_combo || "") + " " + (o.description || "")).toLowerCase()
+                if (q && hay.indexOf(q) < 0)
+                    continue
+                seen[key] = true
+                arr.push({
+                    combo: o.old_combo || "", canon: o.old_combo || "",
+                    description: o.description || "", kind: o.kind || "",
+                    arg: o.arg || "", system: false, rebindable: false,
+                    state: "unbound"
+                })
             }
         } else {
             for (let j = 0; j < backend.overrides.length; j++) {
@@ -543,8 +592,26 @@ ApplicationWindow {
                             }
                         }
 
+                        Rectangle {
+                            visible: modelData.state === "changed" || modelData.state === "unbound"
+                            Layout.preferredHeight: 20
+                            Layout.preferredWidth: stateLabel.implicitWidth + 14
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 10
+                            color: modelData.state === "unbound" ? theme.red : theme.accent
+                            Label {
+                                id: stateLabel
+                                anchors.centerIn: parent
+                                text: modelData.state === "unbound" ? qsTr("Unbound") : qsTr("Changed")
+                                color: modelData.state === "unbound"
+                                       ? theme.darkBackground : theme.accentForeground
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                        }
+
                         Label {
-                            visible: activeTab === "all" && modelData.system
+                            visible: activeTab === "all" && modelData.system && !modelData.state
                             text: qsTr("System")
                             color: theme.darkForeground
                             font.pixelSize: 11
@@ -556,13 +623,13 @@ ApplicationWindow {
                             IconButton {
                                 icon.source: "qrc:/icons/edit.svg"
                                 tip: qsTr("Rebind")
-                                visible: modelData.rebindable
+                                visible: modelData.rebindable && modelData.state !== "unbound"
                                 onClicked: openRebind(modelData)
                             }
                             IconButton {
                                 icon.source: "qrc:/icons/unlink.svg"
                                 tip: qsTr("Unbind")
-                                visible: !modelData.system
+                                visible: !modelData.system && modelData.state !== "unbound"
                                 onClicked: backend.saveOverride({
                                     type: "unbind",
                                     old_combo: modelData.canon,
