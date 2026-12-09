@@ -2,13 +2,16 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -150,15 +153,8 @@ Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject 
 
     // Validation runs as two short lived hyprctl calls, chained: reload first,
     // then configerrors. A hung hyprctl must not leave the window busy forever,
-    // so the watchdog kills it and reports the failure.
-    m_validateTimeout.setSingleShot(true);
-    m_validateTimeout.setInterval(15000);
-    connect(&m_validateTimeout, &QTimer::timeout, this, [this] {
-        const int gen = m_validateGen;
-        m_validateReload.kill();
-        m_validateErrors.kill();
-        finishValidation(gen, false, tr("hyprctl did not answer"));
-    });
+    // so startValidation() schedules a one-shot watchdog that is bound to that
+    // attempt's generation.
     connect(&m_validateReload, &QProcess::finished, this, [this](int, QProcess::ExitStatus status) {
         const int gen = m_validateReload.property("omakeyGen").toInt();
         if (gen != m_validateGen)
@@ -221,13 +217,18 @@ Backend::Backend(const QString &bindingsFile, const QString &stateFile, QObject 
     loadState();
     loadApps();
     loadProfiles();
+    ensureValidatedBackup();
     ensureManagedBlock();
 }
 
 Backend::~Backend() {
     // The validation processes outlive a single call, so they have to be
-    // stopped rather than left running into the destructor.
-    m_validateTimeout.stop();
+    // stopped rather than left running into the destructor. Their finished()
+    // handlers run synchronously from waitForFinished(), so invalidate the
+    // attempt first: otherwise a killed validation is reported as a failure and
+    // rollbackConfig() runs during destruction, reverting a change the user
+    // just made (this is what broke the headless --cycle-profile path).
+    ++m_validateGen;
     for (QProcess *p : {&m_validateReload, &m_validateErrors}) {
         if (p->state() != QProcess::NotRunning) {
             p->kill();
@@ -423,53 +424,95 @@ void Backend::pruneSnapshots(const QString &directory, int keep) {
         QFile::remove(files[i].absoluteFilePath());
 }
 
+// A snapshot is written by us, but it can still be truncated by a crash or
+// edited by hand. Nothing is restored unless it parses as an object with an
+// overrides array; otherwise an empty/corrupt file would silently wipe every
+// override instead of being rejected.
+static bool readSnapshot(const QString &path, QVariantList *overrides, QString *when = nullptr) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    QJsonParseError parse{};
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &parse);
+    f.close();
+    if (parse.error != QJsonParseError::NoError || !doc.isObject())
+        return false;
+    const QJsonObject root = doc.object();
+    const QJsonValue value = root.value("overrides");
+    if (!value.isArray())
+        return false;
+    *overrides = value.toArray().toVariantList();
+    if (when)
+        *when = root.value("when").toString();
+    return true;
+}
+
 void Backend::writeSnapshot(const QVariantList &overrides) {
     QDir().mkpath(m_snapshotsDir);
 
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QJsonObject root;
-    root.insert("when", QString::number(QDateTime::currentMSecsSinceEpoch()));
+    root.insert("when", QString::number(now));
     root.insert("overrides", QJsonArray::fromVariantList(overrides));
 
-    const QString path = m_snapshotsDir + "/" + QString::number(QDateTime::currentMSecsSinceEpoch()) + ".json";
-    QFile out(path);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    // Millisecond names collide when two saves land in the same millisecond;
+    // add a suffix instead of overwriting the earlier snapshot.
+    QString base = m_snapshotsDir + "/" + QString::number(now);
+    for (int suffix = 1; QFileInfo::exists(base + ".json"); ++suffix)
+        base = m_snapshotsDir + "/" + QString::number(now) + "-" + QString::number(suffix);
+
+    QSaveFile out(base + ".json");
+    if (!out.open(QIODevice::WriteOnly))
         return;
-    out.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    out.close();
+    const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    if (out.write(data) != data.size() || !out.commit()) {
+        out.cancelWriting();
+        return;
+    }
 
     pruneSnapshots(m_snapshotsDir, 20);
+    m_backupsDirty = true;
     emit backupsChanged();
 }
 
 QVariantList Backend::backups() const {
+    // Another omakey process (the headless --cycle-profile keybinding) can add
+    // a snapshot while this window is open, so trust the directory's mtime as
+    // well as our own write flag.
+    const QFileInfo dirInfo(m_snapshotsDir);
+    const QDateTime dirMtime = dirInfo.exists() ? dirInfo.lastModified() : QDateTime();
+    if (!m_backupsDirty && dirMtime == m_backupsCacheMtime)
+        return m_backupsCache;
+
     QVariantList view;
     const QFileInfoList files =
         QDir(m_snapshotsDir).entryInfoList({"*.json"}, QDir::Files, QDir::Name | QDir::Reversed);
     for (const QFileInfo &fi : files) {
-        QFile f(fi.absoluteFilePath());
-        if (!f.open(QIODevice::ReadOnly))
+        QVariantList overrides;
+        QString when;
+        if (!readSnapshot(fi.absoluteFilePath(), &overrides, &when))
             continue;
-        const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
-        f.close();
 
         QVariantMap item;
         item.insert("id", fi.completeBaseName());
-        item.insert("when", root.value("when").toString());
-        item.insert("count", root.value("overrides").toArray().size());
+        item.insert("when", when);
+        item.insert("count", overrides.size());
         view.append(item);
     }
-    return view;
+
+    m_backupsCache = view;
+    m_backupsCacheMtime = dirMtime;
+    m_backupsDirty = false;
+    return m_backupsCache;
 }
 
 void Backend::restoreBackup(const QString &id) {
     const QString path = m_snapshotsDir + "/" + QFileInfo(id).completeBaseName() + ".json";
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) {
-        setStatus(tr("Backup not found"));
+    QVariantList restored;
+    if (!readSnapshot(path, &restored)) {
+        setStatus(tr("Error: %1").arg(tr("Backup is damaged or missing")));
         return;
     }
-    const QVariantList restored = QJsonDocument::fromJson(f.readAll()).object().value("overrides").toArray().toVariantList();
-    f.close();
 
     // applyOverrides snapshots the state this restore replaces, so a restore is
     // itself undoable; finishValidation reports the outcome.
@@ -534,7 +577,9 @@ void Backend::notify(const QString &title, const QString &body) {
 // without blocking. The outcome arrives in finishValidation(), which is also
 // where the state file, the active profile and the status line are settled, so
 // there is exactly one place that decides whether a change "happened".
-void Backend::applyOverrides(const QVariantList &overrides) {
+void Backend::applyOverrides(const QVariantList &overrides, bool keepPendingDelete) {
+    if (!keepPendingDelete)
+        m_pendingDeletedProfile.clear();
     if (m_applied != overrides)
         writeSnapshot(m_applied);
     m_overrides = overrides;
@@ -545,7 +590,6 @@ void Backend::applyOverrides(const QVariantList &overrides) {
     // moves first, because kill() can deliver the old finished signal while
     // waiting below, and it must not settle the change being applied.
     ++m_validateGen;
-    m_validateTimeout.stop();
     for (QProcess *p : {&m_validateReload, &m_validateErrors}) {
         if (p->state() != QProcess::NotRunning) {
             p->kill();
@@ -562,7 +606,9 @@ void Backend::applyOverrides(const QVariantList &overrides) {
     if (!writeBlock(&error)) {
         m_overrides = m_applied;
         m_pendingProfile.clear();
+        m_pendingDeletedProfile.clear();
         m_pendingRestore = false;
+        m_pendingWrote = false;
         emit overridesChanged();
         setStatus(tr("Error: %1").arg(error));
         setBusy(false);
@@ -578,24 +624,83 @@ void Backend::applyOverrides(const QVariantList &overrides) {
 
 void Backend::startValidation() {
     ++m_validateGen;
-    m_validateTimeout.start();
-    m_validateReload.setProperty("omakeyGen", m_validateGen);
+    const int gen = m_validateGen;
+
+    // Bound to this attempt: a queued timeout from an older attempt compares
+    // its captured generation and returns instead of killing this one.
+    QTimer::singleShot(15000, this, [this, gen] {
+        if (gen != m_validateGen)
+            return;
+        // Invalidate the attempt before killing, so the killed processes'
+        // finished() handlers cannot settle it a second time.
+        ++m_validateGen;
+        m_validateReload.kill();
+        m_validateErrors.kill();
+        finishValidation(gen + 1, false, tr("hyprctl did not answer"));
+    });
+
+    m_validateReload.setProperty("omakeyGen", gen);
     m_validateReload.setProcessEnvironment(backendEnv());
     m_validateReload.start("hyprctl", {"reload"});
 }
 
-// Put the previous file back and reload it. Only the error path pays for the
-// blocking reload, so the happy path never stalls the window.
-void Backend::rollbackConfig() {
-    if (!m_pendingWrote)
+// Keep a copy of bindings.lua as it was last accepted by Hyprland. Rollback
+// restores that copy, never the intermediate file a superseded write left
+// behind: with asynchronous validation, two saves can overlap, and the second
+// backup is a copy of the first (not yet validated) write.
+void Backend::ensureValidatedBackup() {
+    m_validatedBackup = m_bindingsFile + ".omakey.validated";
+    updateValidatedBackup();
+}
+
+void Backend::updateValidatedBackup() {
+    if (m_validatedBackup.isEmpty())
+        m_validatedBackup = m_bindingsFile + ".omakey.validated";
+
+    if (!QFileInfo::exists(m_bindingsFile)) {
+        QFile::remove(m_validatedBackup);
         return;
-    QFile::remove(m_bindingsFile);
-    QFile::copy(m_pendingBackup, m_bindingsFile);
+    }
+
+    const QString tmp = m_validatedBackup + ".tmp";
+    QFile::remove(tmp);
+    if (QFile::copy(m_bindingsFile, tmp) && atomicReplace(tmp, m_validatedBackup))
+        return;
+    QFile::remove(tmp);
+}
+
+// Put the last validated file back and reload it. Only the error path pays for
+// the blocking reload, so the happy path never stalls the window. The restore
+// itself is copy-to-temp then rename: if the copy fails the live config is left
+// untouched instead of being deleted first.
+QString Backend::rollbackConfig() {
+    if (!m_pendingWrote)
+        return QString();
+
+    QString error;
+    if (QFileInfo::exists(m_validatedBackup)) {
+        const QString tmp = m_bindingsFile + ".omakey.rollback.tmp";
+        QFile::remove(tmp);
+        if (!QFile::copy(m_validatedBackup, tmp)) {
+            error = tr("Cannot restore %1").arg(m_bindingsFile);
+        } else if (!atomicReplace(tmp, m_bindingsFile)) {
+            QFile::remove(tmp);
+            error = tr("Cannot restore %1").arg(m_bindingsFile);
+        }
+    } else if (QFileInfo::exists(m_bindingsFile)
+               && !QFile::remove(m_bindingsFile)) {
+        error = tr("Cannot remove %1").arg(m_bindingsFile);
+    }
+
+    if (!error.isEmpty())
+        return error;
+
     QProcess restore;
     restore.setProcessEnvironment(backendEnv());
     restore.start("hyprctl", {"reload"});
     restore.waitForFinished(8000);
     m_pendingWrote = false;
+    return QString();
 }
 
 void Backend::finishValidation(int gen, bool ok, const QString &error) {
@@ -603,22 +708,36 @@ void Backend::finishValidation(int gen, bool ok, const QString &error) {
     // the attempt that is current may settle it.
     if (gen != m_validateGen)
         return;
-    m_validateTimeout.stop();
+    // Settle this attempt for good: a late watchdog or a killed process's
+    // finished() signal now carries an older generation and is ignored.
+    ++m_validateGen;
 
     if (!ok) {
-        rollbackConfig();
+        const QString rollbackError = rollbackConfig();
         m_overrides = m_applied;
         m_pendingProfile.clear();
+        m_pendingDeletedProfile.clear();
         m_pendingRestore = false;
         emit overridesChanged();
-        setStatus(tr("Error: %1").arg(error));
+        setStatus(rollbackError.isEmpty()
+                      ? tr("Error: %1").arg(error)
+                      : tr("Error: %1. Rollback failed: %2").arg(error, rollbackError));
         setBusy(false);
         return;
     }
 
     m_applied = m_overrides;
     m_pendingWrote = false;
+    updateValidatedBackup();
     writeStateJson();
+
+    if (!m_pendingDeletedProfile.isEmpty()) {
+        const QString deleted = m_pendingDeletedProfile;
+        m_pendingDeletedProfile.clear();
+        for (int i = m_profiles.size() - 1; i >= 0; --i)
+            if (m_profiles[i].toMap().value("name").toString() == deleted)
+                m_profiles.removeAt(i);
+    }
 
     if (!m_pendingProfile.isEmpty()) {
         const QString name = m_pendingProfile;
@@ -706,9 +825,9 @@ void Backend::deleteProfile(const QString &name) {
         return;
 
     const bool wasActive = (m_activeProfile == name);
-    m_profiles.removeAt(index);
 
     if (!wasActive) {
+        m_profiles.removeAt(index);
         writeProfiles();
         emit profilesChanged();
         return;
@@ -719,7 +838,12 @@ void Backend::deleteProfile(const QString &name) {
     // place) and actually apply it, so the check mark and Hyprland agree. A
     // profile left "active" in name only would show no check mark at all and
     // keep bindings that belong to a profile the user just deleted.
-    if (m_profiles.isEmpty()) {
+    //
+    // The deletion itself is staged: the profile stays in m_profiles until the
+    // fallback configuration passes validation. If it fails, nothing was
+    // removed and the list stays consistent with the file on disk.
+    if (m_profiles.size() == 1) {
+        m_profiles.clear();
         m_activeProfile.clear();
         writeProfiles();
         emit profilesChanged();
@@ -729,10 +853,13 @@ void Backend::deleteProfile(const QString &name) {
         return;
     }
 
-    const int fallbackIndex = index > 0 ? index - 1 : 0;
+    // With the deleted profile still in the list, the fallback is the previous
+    // one, or the next one when the first profile is being deleted.
+    const int fallbackIndex = index > 0 ? index - 1 : 1;
     const QVariantMap fallback = m_profiles[fallbackIndex].toMap();
+    m_pendingDeletedProfile = name;
     m_pendingProfile = fallback.value("name").toString();
-    applyOverrides(fallback.value("overrides").toList());
+    applyOverrides(fallback.value("overrides").toList(), true);
 }
 
 void Backend::moveProfileUp(const QString &name) {
@@ -796,7 +923,22 @@ int Backend::cycleProfileHeadless() {
     Backend backend;
     if (backend.m_profiles.size() < 2)
         return 0;
+
+    // The switch is applied asynchronously (hyprctl reload + configerrors) and
+    // is only persisted in finishValidation(). A headless run has no event loop
+    // of its own, so run one here until the attempt settles; otherwise the
+    // process returns, the destructor kills the validation, and the profile
+    // switch is silently lost.
+    QEventLoop loop;
+    QObject::connect(&backend, &Backend::busyChanged, &loop, [&backend, &loop] {
+        if (!backend.busy())
+            loop.quit();
+    });
+    QTimer::singleShot(20000, &loop, &QEventLoop::quit);
+
     backend.cycleProfile();
+    if (backend.busy())
+        loop.exec();
     return 0;
 }
 
@@ -1325,13 +1467,17 @@ bool Backend::writeBlock(QString *error) {
 
     // The write is done; validating it is a separate, asynchronous step so the
     // window keeps painting while Hyprland reloads.
-    m_pendingBackup = backup;
     m_pendingWrote = wrote;
 
     return true;
 }
 
 void Backend::commit() {
+    // A normal edit is not a profile switch or a staged delete: an earlier
+    // pending one must not be settled by this change.
+    m_pendingProfile.clear();
+    m_pendingDeletedProfile.clear();
+    m_pendingRestore = false;
     applyOverrides(m_overrides);
 }
 
@@ -1509,7 +1655,39 @@ void Backend::exportProfiles(const QString &path) {
     notify("Omakey", tr("Exported %1 profiles").arg(m_profiles.size()));
 }
 
+// Importing an export replaces every profile, so keep the previous file next
+// to it: one wrong file is then recoverable by hand even if the import fails
+// after it was written.
+void Backend::backupProfilesFile() {
+    if (!QFileInfo::exists(m_profilesFile))
+        return;
+    const QString backup = m_profilesFile + ".omakey.bak."
+                           + QString::number(QDateTime::currentMSecsSinceEpoch());
+    QFile::copy(m_profilesFile, backup);
+}
+
+// Lua actions are arbitrary code executed by Hyprland. A profile export is a
+// file the user picked, but it may have been shared by someone else, so a plain
+// import refuses them; the UI's explicit "allow Lua" choice calls the trusted
+// entry point instead.
+static bool overridesUseLua(const QVariantList &overrides) {
+    for (const QVariant &v : overrides) {
+        const QVariantMap o = v.toMap();
+        if (o.value("kind").toString() == "lua" || o.value("action_type").toString() == "lua")
+            return true;
+    }
+    return false;
+}
+
 void Backend::importProfiles(const QString &path) {
+    importProfilesFrom(path, false);
+}
+
+void Backend::importProfilesTrusted(const QString &path) {
+    importProfilesFrom(path, true);
+}
+
+void Backend::importProfilesFrom(const QString &path, bool allowLua) {
     const QString source = expandPath(path);
     QFile in(source);
     if (source.isEmpty() || !in.open(QIODevice::ReadOnly)) {
@@ -1542,6 +1720,17 @@ void Backend::importProfiles(const QString &path) {
         return;
     }
 
+    if (!allowLua) {
+        for (const QVariant &v : imported) {
+            if (overridesUseLua(v.toMap().value("overrides").toList())) {
+                setStatus(tr("Error: %1").arg(
+                    tr("This file contains Lua actions; confirm that you trust it to import them")));
+                return;
+            }
+        }
+    }
+
+    backupProfilesFile();
     m_profiles = imported;
     QString active = doc.object().value("active").toString();
     bool found = false;

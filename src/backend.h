@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDateTime>
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QProcess>
@@ -51,6 +52,7 @@ public:
     Q_INVOKABLE void resetAll();
     Q_INVOKABLE void exportProfiles(const QString &path);
     Q_INVOKABLE void importProfiles(const QString &path);
+    Q_INVOKABLE void importProfilesTrusted(const QString &path);
     Q_INVOKABLE QString defaultProfilesPath() const;
     Q_INVOKABLE void restoreBackup(const QString &id);
     Q_INVOKABLE void saveProfile(const QString &name);
@@ -96,7 +98,7 @@ private:
     static void pruneSnapshots(const QString &directory, int keep);
     void writeProfiles();
     void syncActiveProfile();
-    void applyOverrides(const QVariantList &overrides);
+    void applyOverrides(const QVariantList &overrides, bool keepPendingDelete = false);
     void notify(const QString &title, const QString &body);
     void onMenuFinished();
     void scheduleReload();
@@ -104,7 +106,11 @@ private:
     bool writeBlock(QString *error);
     void startValidation();
     void finishValidation(int gen, bool ok, const QString &error);
-    void rollbackConfig();
+    QString rollbackConfig();
+    void ensureValidatedBackup();
+    void updateValidatedBackup();
+    void importProfilesFrom(const QString &path, bool allowLua);
+    void backupProfilesFile();
     void commit();
     void setStatus(const QString &s);
     void setBusy(bool b);
@@ -115,6 +121,11 @@ private:
     QString m_stateFile;
     QString m_profilesFile;
     QString m_snapshotsDir;
+    // The History popup asks for backups() from three bindings; rebuild the
+    // list only when a snapshot is added, not on every read.
+    mutable QVariantList m_backupsCache;
+    mutable bool m_backupsDirty = true;
+    mutable QDateTime m_backupsCacheMtime;
     QVariantList m_bindings;
     QVariantList m_overrides;
     // The overrides last written to disk. The difference between this and
@@ -133,8 +144,10 @@ private:
     // so the window keeps painting while Hyprland reloads.
     QProcess m_validateReload;
     QProcess m_validateErrors;
-    QTimer m_validateTimeout;
-    QString m_pendingBackup;
+    // A copy of bindings.lua as it was last accepted by Hyprland. Rollback
+    // restores this, never an intermediate file that was written but not yet
+    // validated.
+    QString m_validatedBackup;
     bool m_pendingWrote = false;
     bool m_pendingRestore = false;
     // A killed or superseded process still emits finished, and its signal can
@@ -142,6 +155,9 @@ private:
     // so a stale result is ignored instead of settling the wrong change.
     int m_validateGen = 0;
     QString m_pendingProfile;
+    // The profile whose deletion waits for the fallback configuration to pass
+    // validation; until then it stays in m_profiles.
+    QString m_pendingDeletedProfile;
 
     QProcess m_menuProcess;
     QTimer m_menuTimeout;

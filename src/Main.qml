@@ -1019,8 +1019,13 @@ ApplicationWindow {
                         SecondaryButton {
                             text: qsTr("Restore")
                             onClicked: {
-                                backend.restoreBackup(modelData.id)
+                                // restoreBackup() synchronously emits backupsChanged,
+                                // which resets the ListView and destroys this delegate.
+                                // Close first and keep the id in a local, or the next
+                                // statement resolves ids through a dead context.
+                                const id = modelData.id
                                 historyPopup.close()
+                                backend.restoreBackup(id)
                             }
                         }
                     }
@@ -1236,8 +1241,8 @@ ApplicationWindow {
                 PrimaryButton {
                     text: qsTr("Import")
                     onClicked: {
-                        backend.importProfiles(profilesPathField.text)
-                        profilesPopup.close()
+                        importConfirm.path = profilesPathField.text
+                        importConfirm.open()
                     }
                 }
             }
@@ -1246,6 +1251,59 @@ ApplicationWindow {
                 text: qsTr("Close")
                 Layout.alignment: Qt.AlignRight
                 onClicked: profilesPopup.close()
+            }
+        }
+    }
+
+    // ---- import confirmation ----------------------------------------------
+    // Import replaces every profile and may carry Lua actions, which Hyprland
+    // executes. The checkbox is the explicit trust decision; the safe path
+    // refuses Lua and leaves the current profiles untouched.
+    Popup {
+        id: importConfirm
+        property string path: ""
+        x: (win.width - width) / 2
+        y: (win.height - height) / 2
+        modal: true
+        padding: 20
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        onOpened: allowLua.checked = false
+
+        ColumnLayout {
+            spacing: 12
+            Label {
+                text: qsTr("Replace every profile with the file \"%1\"? The current profiles are backed up next to profiles.json.").arg(importConfirm.path)
+                Layout.maximumWidth: 340
+                wrapMode: Text.Wrap
+            }
+            CheckBox {
+                id: allowLua
+                text: qsTr("Allow Lua actions from this file")
+            }
+            Label {
+                text: qsTr("Lua actions run with your permissions. Only allow them for a file you trust.")
+                color: theme.darkForeground
+                font.pixelSize: 11
+                Layout.maximumWidth: 340
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                SecondaryButton { text: qsTr("Cancel"); onClicked: importConfirm.close() }
+                PrimaryButton {
+                    text: qsTr("Import")
+                    onClicked: {
+                        const path = importConfirm.path
+                        const trusted = allowLua.checked
+                        importConfirm.close()
+                        profilesPopup.close()
+                        if (trusted)
+                            backend.importProfilesTrusted(path)
+                        else
+                            backend.importProfiles(path)
+                    }
+                }
             }
         }
     }

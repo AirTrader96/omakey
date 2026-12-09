@@ -1,5 +1,8 @@
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -590,6 +593,7 @@ private slots:
     // to survive the round trip.
     void profilesExportAndImportRoundTrip()
     {
+        EnvGuard guard;
         QTemporaryDir dir;
         const QString bin = dir.filePath("bin");
         const QString home = dir.filePath("home");
@@ -622,8 +626,6 @@ private slots:
         QDir().mkpath(QFileInfo(bindings).absolutePath());
         write(bindings, "-- existing user content\n");
 
-        const QByteArray oldPath = qgetenv("PATH");
-        const QByteArray oldHome = qgetenv("HOME");
         qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
         qputenv("HOME", home.toUtf8());
 
@@ -651,11 +653,25 @@ private slots:
         f.close();
         QCOMPARE(root.value("profiles").toArray().size(), 2);
 
-        // A second app instance starts empty and takes the file.
-        Backend other(bindings, state + ".other");
+        // A second app instance must start with its own profile file: profiles
+        // are stored under $HOME, not next to the state file passed here, so
+        // sharing HOME would preload the first instance's profiles and make the
+        // import assertions pass even if import did nothing.
+        const QString otherHome = dir.filePath("other-home");
+        QVERIFY(QDir().mkpath(otherHome));
+        qputenv("HOME", otherHome.toUtf8());
+        const QString otherBindings = otherHome + "/.config/hypr/bindings.lua";
+        const QString otherState = otherHome + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(otherBindings).absolutePath());
+        write(otherBindings, "-- existing user content\n");
+
+        Backend other(otherBindings, otherState);
+        QVERIFY(other.profiles().isEmpty());
         other.importProfiles(file);
         QTRY_VERIFY_WITH_TIMEOUT(!other.busy(), 5000);
         QCOMPARE(other.profiles().size(), 2);
+        QCOMPARE(other.activeProfile(), QString("Work"));
+        QCOMPARE(other.overrides().size(), 1);
 
         bool sawWork = false;
         for (const QVariant &v : other.profiles())
@@ -663,8 +679,6 @@ private slots:
                 sawWork = true;
         QVERIFY(sawWork);
 
-        qputenv("PATH", oldPath);
-        qputenv("HOME", oldHome);
     }
 
     void deletingActiveProfileFallsBack()
@@ -821,7 +835,294 @@ private slots:
         qputenv("HOME", oldHome);
     }
 
+    // A second save can start before the first validation has settled. If the
+    // second one fails, rollback must return to the last file Hyprland
+    // accepted, not to the first (unvalidated) save.
+    void failedValidationRestoresLastValidatedState()
+    {
+        EnvGuard guard;
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        writeFakeTools(bin, dir.filePath("configerrors.txt"));
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        Backend backend(bindings, state);
+        QVariantMap first;
+        first.insert("type", "rebind");
+        first.insert("old_combo", "SUPER + F");
+        first.insert("new_combo", "SUPER + SHIFT + F");
+        first.insert("description", "Full screen");
+        first.insert("kind", "lua");
+        first.insert("arg", "hl.dsp.window.fullscreen({ mode = \"fullscreen\" })");
+        backend.saveOverride(first, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QCOMPARE(backend.overrides().size(), 1);
+
+        QFile cf(dir.filePath("configerrors.txt"));
+        QVERIFY(cf.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        cf.write("Error: invalid binding\n");
+        cf.close();
+
+        // Two saves without returning to the event loop: the second supersedes
+        // the first validation before it can settle.
+        QVariantMap second;
+        second.insert("type", "add");
+        second.insert("new_combo", "SUPER + COMMA");
+        second.insert("description", "Second");
+        second.insert("action_type", "cmd");
+        second.insert("action_value", "true");
+        backend.saveOverride(second, -1);
+
+        QVariantMap third;
+        third.insert("type", "add");
+        third.insert("new_combo", "SUPER + PERIOD");
+        third.insert("description", "Third");
+        third.insert("action_type", "cmd");
+        third.insert("action_value", "true");
+        backend.saveOverride(third, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+
+        QFile rb(bindings);
+        QVERIFY(rb.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(rb.readAll());
+        // The first change is the validated state; neither superseded save may
+        // survive a failed validation.
+        QVERIFY(text.contains("SUPER + SHIFT + F"));
+        QVERIFY(!text.contains("SUPER + comma"));
+        QVERIFY(!text.contains("SUPER + period"));
+        QCOMPARE(backend.overrides().size(), 1);
+
+    }
+
+    void corruptSnapshotIsRejected()
+    {
+        EnvGuard guard;
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        writeFakeTools(bin, dir.filePath("configerrors.txt"));
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        Backend backend(bindings, state);
+        QVariantMap change;
+        change.insert("type", "rebind");
+        change.insert("old_combo", "SUPER + F");
+        change.insert("new_combo", "SUPER + SHIFT + F");
+        change.insert("description", "Full screen");
+        change.insert("kind", "exec");
+        change.insert("arg", "true");
+        backend.saveOverride(change, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QCOMPARE(backend.overrides().size(), 1);
+
+        const QString snapshots = QFileInfo(state).absolutePath() + "/snapshots";
+        write(snapshots + "/broken.json", "{\"when\": 1, \"overrides\": [");
+
+        backend.restoreBackup("broken");
+        QCOMPARE(backend.overrides().size(), 1);
+        QVERIFY(backend.status().contains("damaged"));
+
+        bool listed = false;
+        for (const QVariant &v : backend.backups())
+            if (v.toMap().value("id").toString() == "broken")
+                listed = true;
+        QVERIFY(!listed);
+    }
+
+    // Deleting the active profile is staged until the fallback configuration
+    // validates; a failed fallback must not remove the profile from the list.
+    void failedDeleteFallbackKeepsProfile()
+    {
+        EnvGuard guard;
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        writeFakeTools(bin, dir.filePath("configerrors.txt"));
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        Backend backend(bindings, state);
+        backend.ensureDefaultProfile();
+        backend.saveProfile("Work");
+
+        QVariantMap change;
+        change.insert("type", "rebind");
+        change.insert("old_combo", "SUPER + F");
+        change.insert("new_combo", "SUPER + SHIFT + F");
+        change.insert("description", "Full screen");
+        change.insert("kind", "exec");
+        change.insert("arg", "true");
+        backend.saveOverride(change, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QCOMPARE(backend.activeProfile(), QString("Work"));
+
+        QFile cf(dir.filePath("configerrors.txt"));
+        QVERIFY(cf.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        cf.write("Error: invalid binding\n");
+        cf.close();
+
+        backend.deleteProfile("Work");
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+
+        bool sawWork = false;
+        for (const QVariant &v : backend.profiles())
+            if (v.toMap().value("name").toString() == "Work")
+                sawWork = true;
+        QVERIFY(sawWork);
+        QCOMPARE(backend.activeProfile(), QString("Work"));
+        QCOMPARE(backend.overrides().size(), 1);
+    }
+
+    void importRejectsLuaUnlessTrusted()
+    {
+        EnvGuard guard;
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        writeFakeTools(bin, dir.filePath("configerrors.txt"));
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        Backend backend(bindings, state);
+        backend.ensureDefaultProfile();
+        QVariantMap lua;
+        lua.insert("type", "rebind");
+        lua.insert("old_combo", "SUPER + F");
+        lua.insert("new_combo", "SUPER + SHIFT + F");
+        lua.insert("description", "Lua action");
+        lua.insert("kind", "lua");
+        lua.insert("arg", "os.execute('true')");
+        backend.saveOverride(lua, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        backend.saveProfile("Lua");
+
+        const QString file = dir.filePath("lua-export.json");
+        backend.exportProfiles(file);
+        QVERIFY(QFileInfo::exists(file));
+
+        const QString otherHome = dir.filePath("other-home");
+        QDir().mkpath(otherHome);
+        qputenv("HOME", otherHome.toUtf8());
+        const QString otherBindings = otherHome + "/.config/hypr/bindings.lua";
+        const QString otherState = otherHome + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(otherBindings).absolutePath());
+        write(otherBindings, "-- existing user content\n");
+
+        Backend other(otherBindings, otherState);
+        QVERIFY(other.profiles().isEmpty());
+        other.importProfiles(file);
+        QVERIFY(other.profiles().isEmpty());
+        QVERIFY(other.status().contains("Lua"));
+
+        other.importProfilesTrusted(file);
+        QTRY_VERIFY_WITH_TIMEOUT(!other.busy(), 5000);
+        QCOMPARE(other.profiles().size(), 2);
+        QCOMPARE(other.activeProfile(), QString("Lua"));
+    }
+
+    // The keybinding path must persist the switch: headless has no event loop,
+    // so the implementation has to run the validation to completion itself.
+    void headlessCycleProfilePersists()
+    {
+        EnvGuard guard;
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        writeFakeTools(bin, dir.filePath("configerrors.txt"));
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString profiles = home + "/.local/state/omakey/profiles.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        QDir().mkpath(QFileInfo(profiles).absolutePath());
+        write(bindings, "-- existing user content\n-- omakey:begin\n-- omakey:end\n");
+        write(profiles, R"({
+  "active": "One",
+  "profiles": [
+    {"name": "One", "overrides": [
+      {"type": "rebind", "old_combo": "SUPER + F", "new_combo": "SUPER + SHIFT + F",
+       "description": "One", "kind": "exec", "arg": "true"}]},
+    {"name": "Two", "overrides": [
+      {"type": "rebind", "old_combo": "SUPER + G", "new_combo": "SUPER + SHIFT + G",
+       "description": "Two", "kind": "exec", "arg": "true"}]}
+  ]
+})");
+
+        Backend::cycleProfileHeadless();
+
+        QFile pf(profiles);
+        QVERIFY(pf.open(QIODevice::ReadOnly));
+        const QJsonObject root = QJsonDocument::fromJson(pf.readAll()).object();
+        pf.close();
+        QCOMPARE(root.value("active").toString(), QString("Two"));
+
+        QFile bf(bindings);
+        QVERIFY(bf.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(bf.readAll());
+        QVERIFY(text.contains("SUPER + SHIFT + G"));
+        QVERIFY(!text.contains("SUPER + SHIFT + F"));
+    }
+
 private:
+    struct EnvGuard {
+        QByteArray path = qgetenv("PATH");
+        QByteArray home = qgetenv("HOME");
+        ~EnvGuard()
+        {
+            qputenv("PATH", path);
+            qputenv("HOME", home);
+        }
+    };
+
+    static void writeFakeTools(const QString &bin, const QString &configErrorsPath)
+    {
+        QVERIFY(QDir().mkpath(bin));
+
+        QFile hyprctl(bin + "/hyprctl");
+        QVERIFY(hyprctl.open(QIODevice::WriteOnly));
+        hyprctl.write("#!/bin/sh\n"
+                      "case \"$1\" in\n"
+                      "  reload) echo ok ;;\n"
+                      "  configerrors) cat \"" + configErrorsPath.toUtf8() + "\" 2>/dev/null ;;\n"
+                      "esac\n");
+        hyprctl.close();
+        QFile::setPermissions(bin + "/hyprctl", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile omarchy(bin + "/omarchy");
+        QVERIFY(omarchy.open(QIODevice::WriteOnly));
+        omarchy.write("#!/bin/sh\nexit 0\n");
+        omarchy.close();
+        QFile::setPermissions(bin + "/omarchy", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile cf(configErrorsPath);
+        QVERIFY(cf.open(QIODevice::WriteOnly));
+        cf.close();
+    }
+
     static void write(const QString &path, const QByteArray &contents)
     {
         QFile file(path);

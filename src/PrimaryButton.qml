@@ -13,7 +13,7 @@ Button {
     contentItem: Label {
         text: btn.text
         font: btn.font
-        color: theme.accentForeground
+        color: btn.enabled ? theme.accentForeground : theme.darkForeground
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
