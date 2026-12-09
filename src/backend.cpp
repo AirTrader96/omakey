@@ -515,7 +515,11 @@ void Backend::restoreBackup(const QString &id) {
     }
 
     // applyOverrides snapshots the state this restore replaces, so a restore is
-    // itself undoable; finishValidation reports the outcome.
+    // itself undoable; finishValidation reports the outcome. A pending profile
+    // switch or deletion must not survive into this attempt: only one of the
+    // three outcomes may settle it.
+    m_pendingProfile.clear();
+    m_pendingDeletedProfile.clear();
     m_pendingRestore = true;
     applyOverrides(restored);
 }
@@ -804,6 +808,7 @@ void Backend::loadProfile(const QString &name) {
             // accepted the configuration, so a failed switch never shows the
             // new profile as active.
             m_pendingProfile = name;
+            m_pendingRestore = false;
             applyOverrides(p.value("overrides").toList());
             return;
         }
@@ -859,6 +864,7 @@ void Backend::deleteProfile(const QString &name) {
     const QVariantMap fallback = m_profiles[fallbackIndex].toMap();
     m_pendingDeletedProfile = name;
     m_pendingProfile = fallback.value("name").toString();
+    m_pendingRestore = false;
     applyOverrides(fallback.value("overrides").toList(), true);
 }
 

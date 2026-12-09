@@ -1087,6 +1087,54 @@ private slots:
         QVERIFY(!text.contains("SUPER + SHIFT + F"));
     }
 
+    // Restoring a snapshot and then switching profiles happen through the same
+    // asynchronous validation. Only the later action may settle the attempt:
+    // the restore must not survive as a pending status or profile change.
+    void profileSwitchDropsPendingRestore()
+    {
+        EnvGuard guard;
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        writeFakeTools(bin, dir.filePath("configerrors.txt"));
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        Backend backend(bindings, state);
+        backend.ensureDefaultProfile();
+        backend.saveProfile("Work");
+
+        QVariantMap change;
+        change.insert("type", "rebind");
+        change.insert("old_combo", "SUPER + F");
+        change.insert("new_combo", "SUPER + SHIFT + F");
+        change.insert("description", "Work binding");
+        change.insert("kind", "exec");
+        change.insert("arg", "true");
+        backend.saveOverride(change, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QCOMPARE(backend.activeProfile(), QString("Work"));
+
+        QVERIFY(!backend.backups().isEmpty());
+        const QString snapshot = backend.backups().first().toMap().value("id").toString();
+
+        // Start a restore, then supersede it with a profile switch before the
+        // restore can finish.
+        backend.restoreBackup(snapshot);
+        backend.loadProfile("Work");
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+
+        QCOMPARE(backend.activeProfile(), QString("Work"));
+        QCOMPARE(backend.overrides().size(), 1);
+        QVERIFY(backend.status().contains("Changes applied"));
+        QVERIFY(!backend.status().contains("Backup restored"));
+    }
+
 private:
     struct EnvGuard {
         QByteArray path = qgetenv("PATH");
