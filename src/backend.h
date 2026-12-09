@@ -49,6 +49,9 @@ public:
     Q_INVOKABLE void saveOverridePair(const QVariantMap &unbind, const QVariantMap &entry, int index);
     Q_INVOKABLE void removeOverride(int index);
     Q_INVOKABLE void resetAll();
+    Q_INVOKABLE void exportProfiles(const QString &path);
+    Q_INVOKABLE void importProfiles(const QString &path);
+    Q_INVOKABLE QString defaultProfilesPath() const;
     Q_INVOKABLE void restoreBackup(const QString &id);
     Q_INVOKABLE void saveProfile(const QString &name);
     Q_INVOKABLE void loadProfile(const QString &name);

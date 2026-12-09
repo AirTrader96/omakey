@@ -590,7 +590,7 @@ ApplicationWindow {
                     qsTr("Profiles") + "\n" + qsTr("Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.") + "\n\n" +
                     qsTr("Reset all") + "\n" + qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") + "\n\n" +
                     qsTr("Persistence") + "\n" + qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.") + "\n\n" +
-                    qsTr("Uninstalling") + "\n" + qsTr("Removing the package leaves your bindings exactly as they are, and your profiles are kept, so installing again picks up where you left off. Press Reset all before removing omakey if you want Omarchy's defaults back.")
+                    qsTr("Uninstalling") + "\n" + qsTr("Removing the package switches omakey's changes off on the next reload: every combination it rebound goes back to what it was before, and anything you wrote by hand is left alone. Your profiles are kept, so installing omakey again brings the setup back.")
             }
         }
     }
@@ -1209,6 +1209,35 @@ ApplicationWindow {
                                 onClicked: { deleteProfileConfirm.profileName = modelData.name; deleteProfileConfirm.open() }
                             }
                         }
+                    }
+                }
+            }
+
+            // Moving a whole set of profiles between machines, or keeping a
+            // copy before experimenting, without touching the state directory.
+            Label {
+                text: qsTr("Share or back up every profile as one file")
+                color: theme.darkForeground
+                font.pixelSize: 11
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                TextField {
+                    id: profilesPathField
+                    Layout.fillWidth: true
+                    selectByMouse: true
+                    placeholderText: qsTr("File path")
+                    Component.onCompleted: text = backend.defaultProfilesPath()
+                }
+                SecondaryButton {
+                    text: qsTr("Export")
+                    onClicked: backend.exportProfiles(profilesPathField.text)
+                }
+                PrimaryButton {
+                    text: qsTr("Import")
+                    onClicked: {
+                        backend.importProfiles(profilesPathField.text)
+                        profilesPopup.close()
                     }
                 }
             }

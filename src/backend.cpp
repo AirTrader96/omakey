@@ -1043,8 +1043,21 @@ QString Backend::generateBlock(const QVariantList &overrides) {
         }
     }
 
-    lines << frees;
-    lines << binds;
+    // The whole managed change applies only while omakey is installed. Removing
+    // the package then puts the original bindings back on the next Hyprland
+    // reload, and nothing written by hand is touched. Reinstalling brings the
+    // configuration back, profiles and all.
+    if (!frees.isEmpty() || !binds.isEmpty()) {
+        lines << "local omakey_bin = io.open(\"/usr/bin/omakey\", \"r\")";
+        lines << "local omakey_installed = omakey_bin ~= nil";
+        lines << "if omakey_bin then omakey_bin:close() end";
+        lines << "if omakey_installed then";
+        for (const QString &l : frees)
+            lines << "  " + l;
+        for (const QString &l : binds)
+            lines << "  " + l;
+        lines << "end";
+    }
     lines << "-- omakey:end";
     return lines.join('\n') + '\n';
 }
@@ -1448,6 +1461,103 @@ void Backend::removeOverride(int index) {
         }
     }
     commit();
+}
+
+// A path typed by hand may start with ~; everything else is taken as written.
+static QString expandPath(const QString &path) {
+    QString p = path.trimmed();
+    if (p == "~")
+        return QDir::homePath();
+    if (p.startsWith("~/"))
+        p = QDir::homePath() + p.mid(1);
+    return p;
+}
+
+QString Backend::defaultProfilesPath() const {
+    return QDir::homePath() + "/omakey-profiles.json";
+}
+
+void Backend::exportProfiles(const QString &path) {
+    const QString target = expandPath(path);
+    if (target.isEmpty()) {
+        setStatus(tr("Enter a file path"));
+        return;
+    }
+
+    QJsonObject root;
+    root.insert("format", 1);
+    root.insert("active", m_activeProfile);
+    QJsonArray list;
+    for (const QVariant &v : m_profiles) {
+        const QVariantMap p = v.toMap();
+        QJsonObject o;
+        o.insert("name", p.value("name").toString());
+        o.insert("overrides", QJsonArray::fromVariantList(p.value("overrides").toList()));
+        list.append(o);
+    }
+    root.insert("profiles", list);
+
+    QDir().mkpath(QFileInfo(target).absolutePath());
+    QFile out(target);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        setStatus(tr("Error: %1").arg(tr("Cannot write %1").arg(target)));
+        return;
+    }
+    out.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    out.close();
+    setStatus(tr("Exported %1 profiles to %2").arg(m_profiles.size()).arg(target));
+    notify("Omakey", tr("Exported %1 profiles").arg(m_profiles.size()));
+}
+
+void Backend::importProfiles(const QString &path) {
+    const QString source = expandPath(path);
+    QFile in(source);
+    if (source.isEmpty() || !in.open(QIODevice::ReadOnly)) {
+        setStatus(tr("Error: %1").arg(tr("Cannot read %1").arg(source)));
+        return;
+    }
+    QJsonParseError parse{};
+    const QJsonDocument doc = QJsonDocument::fromJson(in.readAll(), &parse);
+    in.close();
+    if (parse.error != QJsonParseError::NoError || !doc.isObject()) {
+        setStatus(tr("Error: %1").arg(tr("That file is not an omakey profile export")));
+        return;
+    }
+
+    // Only well formed entries are taken: a hand edited file must not be able to
+    // put a nameless or non-list profile into the app.
+    QVariantList imported;
+    for (const QJsonValue &v : doc.object().value("profiles").toArray()) {
+        const QJsonObject o = v.toObject();
+        const QString name = o.value("name").toString().trimmed();
+        if (name.isEmpty() || !o.value("overrides").isArray())
+            continue;
+        QVariantMap profile;
+        profile.insert("name", name);
+        profile.insert("overrides", o.value("overrides").toArray().toVariantList());
+        imported.append(profile);
+    }
+    if (imported.isEmpty()) {
+        setStatus(tr("Error: %1").arg(tr("That file contains no profiles")));
+        return;
+    }
+
+    m_profiles = imported;
+    QString active = doc.object().value("active").toString();
+    bool found = false;
+    for (const QVariant &v : m_profiles)
+        if (v.toMap().value("name").toString() == active)
+            found = true;
+    if (!found)
+        active = m_profiles.first().toMap().value("name").toString();
+
+    writeProfiles();
+    emit profilesChanged();
+    setStatus(tr("Imported %1 profiles").arg(m_profiles.size()));
+    notify("Omakey", tr("Imported %1 profiles").arg(m_profiles.size()));
+
+    // Importing is only useful if the imported setup becomes the live one.
+    loadProfile(active);
 }
 
 void Backend::resetAll() {

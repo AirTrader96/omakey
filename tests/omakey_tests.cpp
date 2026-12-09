@@ -136,9 +136,10 @@ private slots:
         int lastFree = -1;
         int firstBind = lines.size();
         for (int i = 0; i < lines.size(); ++i) {
-            if (lines[i].startsWith("hl.unbind("))
+            const QString line = lines[i].trimmed();
+            if (line.startsWith("hl.unbind("))
                 lastFree = i;
-            else if ((lines[i].startsWith("o.bind(") || lines[i].startsWith("o.rebind(")) && i < firstBind)
+            else if ((line.startsWith("o.bind(") || line.startsWith("o.rebind(")) && i < firstBind)
                 firstBind = i;
         }
         QVERIFY(lastFree >= 0);
@@ -580,6 +581,87 @@ private slots:
                 v.toMap().value("old_combo").toString() == "SUPER + SPACE")
                 stillUnbound = true;
         QVERIFY(stillUnbound);
+
+        qputenv("PATH", oldPath);
+        qputenv("HOME", oldHome);
+    }
+
+    // Profiles are the thing worth moving between machines, so a whole set has
+    // to survive the round trip.
+    void profilesExportAndImportRoundTrip()
+    {
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        QVERIFY(QDir().mkpath(bin));
+        QVERIFY(QDir().mkpath(home));
+
+        QFile hyprctl(bin + "/hyprctl");
+        QVERIFY(hyprctl.open(QIODevice::WriteOnly));
+        hyprctl.write("#!/bin/sh\n"
+                      "case \"$1\" in\n"
+                      "  reload) echo ok ;;\n"
+                      "  configerrors) cat \"" + dir.filePath("configerrors.txt").toUtf8() + "\" 2>/dev/null ;;\n"
+                      "esac\n");
+        hyprctl.close();
+        QFile::setPermissions(bin + "/hyprctl", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile omarchy(bin + "/omarchy");
+        QVERIFY(omarchy.open(QIODevice::WriteOnly));
+        omarchy.write("#!/bin/sh\nexit 0\n");
+        omarchy.close();
+        QFile::setPermissions(bin + "/omarchy", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile cf(dir.filePath("configerrors.txt"));
+        QVERIFY(cf.open(QIODevice::WriteOnly));
+        cf.write("");
+        cf.close();
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        const QByteArray oldPath = qgetenv("PATH");
+        const QByteArray oldHome = qgetenv("HOME");
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        QVariantMap add;
+        add.insert("type", "add");
+        add.insert("new_combo", "SUPER + 1");
+        add.insert("description", "Test");
+        add.insert("action_type", "cmd");
+        add.insert("action_value", "true");
+
+        Backend backend(bindings, state);
+        backend.ensureDefaultProfile();
+        backend.saveOverride(add, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        backend.saveProfile("Work");
+        QCOMPARE(backend.profiles().size(), 2);
+
+        const QString file = dir.filePath("export.json");
+        backend.exportProfiles(file);
+        QVERIFY(QFileInfo::exists(file));
+
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+        f.close();
+        QCOMPARE(root.value("profiles").toArray().size(), 2);
+
+        // A second app instance starts empty and takes the file.
+        Backend other(bindings, state + ".other");
+        other.importProfiles(file);
+        QTRY_VERIFY_WITH_TIMEOUT(!other.busy(), 5000);
+        QCOMPARE(other.profiles().size(), 2);
+
+        bool sawWork = false;
+        for (const QVariant &v : other.profiles())
+            if (v.toMap().value("name").toString() == "Work")
+                sawWork = true;
+        QVERIFY(sawWork);
 
         qputenv("PATH", oldPath);
         qputenv("HOME", oldHome);

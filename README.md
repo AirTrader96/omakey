@@ -83,14 +83,18 @@ Profiles keep separate sets of changes and let you switch between them:
 - The *Default* profile is always present and cannot be deleted.
 - A *Switch profile* binding cycles through every profile in a loop, so one
   hotkey can rotate between your setups.
+- *Export* and *Import* move every profile as one JSON file, for a backup or
+  another machine.
 
 System keys (media keys, mouse and lid-switch binds) are shown read-only.
 
 ## Uninstalling
 
-Removing the package leaves your bindings exactly as they are, and your
-profiles are kept, so installing omakey again picks up where you left off.
-Press *Reset all* before removing it if you want Omarchy's defaults back.
+Removing the package switches omakey's changes off on the next reload: every
+combination it rebound goes back to what it was before, and anything you wrote
+by hand is left alone. The managed block stays in `bindings.lua` but does
+nothing while the binary is missing, and your profiles are kept, so installing
+omakey again brings the setup straight back.
 
 ## How it writes
 
