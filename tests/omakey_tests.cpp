@@ -853,6 +853,56 @@ private slots:
         qputenv("HOME", oldHome);
     }
 
+    // A new profile starts from Omarchy defaults, not from the changes in use;
+    // the previous profile must keep those changes.
+    void newProfileStartsWithCleanOverrides()
+    {
+        EnvGuard guard;
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        writeFakeTools(bin, dir.filePath("configerrors.txt"));
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        Backend backend(bindings, state);
+        backend.ensureDefaultProfile();
+
+        QVariantMap add;
+        add.insert("type", "add");
+        add.insert("new_combo", "SUPER + 1");
+        add.insert("description", "Test");
+        add.insert("action_type", "cmd");
+        add.insert("action_value", "true");
+        backend.saveOverride(add, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QCOMPARE(backend.overrides().size(), 1);
+
+        backend.createProfile("Clean");
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+
+        QCOMPARE(backend.activeProfile(), QString("Clean"));
+        QCOMPARE(backend.overrides().size(), 0);
+        QCOMPARE(backend.profiles().size(), 2);
+        for (const QVariant &v : backend.profiles()) {
+            const QVariantMap p = v.toMap();
+            if (p.value("name").toString() == "Default")
+                QCOMPARE(p.value("count").toInt(), 1);
+            if (p.value("name").toString() == "Clean")
+                QCOMPARE(p.value("count").toInt(), 0);
+        }
+
+        backend.loadProfile("Default");
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QCOMPARE(backend.activeProfile(), QString("Default"));
+        QCOMPARE(backend.overrides().size(), 1);
+    }
+
     // A second save can start before the first validation has settled. If the
     // second one fails, rollback must return to the last file Hyprland
     // accepted, not to the first (unvalidated) save.

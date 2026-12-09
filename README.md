@@ -79,7 +79,7 @@ restores the defaults.
 
 Profiles keep separate sets of changes and let you switch between them:
 
-- **Save current** stores the current changes under a name.
+- **New profile** creates an empty profile, so it starts from Omarchy defaults instead of copying the profile in use; the previous profile keeps its changes.
 - **Activate** switches to a saved profile.
 - The arrow buttons reorder profiles.
 - The *Default* profile is always present and cannot be deleted.

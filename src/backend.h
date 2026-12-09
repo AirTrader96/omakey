@@ -56,6 +56,7 @@ public:
     Q_INVOKABLE QString defaultProfilesPath() const;
     Q_INVOKABLE void restoreBackup(const QString &id);
     Q_INVOKABLE void saveProfile(const QString &name);
+    Q_INVOKABLE void createProfile(const QString &name);
     Q_INVOKABLE void loadProfile(const QString &name);
     Q_INVOKABLE void deleteProfile(const QString &name);
     Q_INVOKABLE void moveProfileUp(const QString &name);
@@ -106,6 +107,7 @@ private:
     bool writeBlock(QString *error);
     void startValidation();
     void finishValidation(int gen, bool ok, const QString &error);
+    void revertPendingNewProfile();
     QString rollbackConfig();
     void ensureValidatedBackup();
     void updateValidatedBackup();
@@ -155,6 +157,11 @@ private:
     // so a stale result is ignored instead of settling the wrong change.
     int m_validateGen = 0;
     QString m_pendingProfile;
+    // A profile being created starts empty; its list entry is only added once
+    // Hyprland accepts the reset, so a failed reset leaves the old profile
+    // active and the list untouched.
+    QString m_pendingNewProfile;
+    QString m_pendingPreviousActive;
     // The profile whose deletion waits for the fallback configuration to pass
     // validation; until then it stays in m_profiles.
     QString m_pendingDeletedProfile;

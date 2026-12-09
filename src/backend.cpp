@@ -613,6 +613,7 @@ void Backend::applyOverrides(const QVariantList &overrides, bool keepPendingDele
         m_pendingDeletedProfile.clear();
         m_pendingRestore = false;
         m_pendingWrote = false;
+        revertPendingNewProfile();
         emit overridesChanged();
         setStatus(tr("Error: %1").arg(error));
         setBusy(false);
@@ -707,6 +708,19 @@ QString Backend::rollbackConfig() {
     return QString();
 }
 
+// Undo a profile creation that never reached Hyprland. The empty profile is
+// not in the list yet; only the in-memory active name changed when it was
+// staged, so restoring the previous name is enough to leave every profile as
+// it was.
+void Backend::revertPendingNewProfile() {
+    if (m_pendingNewProfile.isEmpty())
+        return;
+    m_pendingNewProfile.clear();
+    m_activeProfile = m_pendingPreviousActive;
+    m_pendingPreviousActive.clear();
+    emit profilesChanged();
+}
+
 void Backend::finishValidation(int gen, bool ok, const QString &error) {
     // A killed, timed-out or superseded process still reports an outcome; only
     // the attempt that is current may settle it.
@@ -722,6 +736,7 @@ void Backend::finishValidation(int gen, bool ok, const QString &error) {
         m_pendingProfile.clear();
         m_pendingDeletedProfile.clear();
         m_pendingRestore = false;
+        revertPendingNewProfile();
         emit overridesChanged();
         setStatus(rollbackError.isEmpty()
                       ? tr("Error: %1").arg(error)
@@ -741,6 +756,16 @@ void Backend::finishValidation(int gen, bool ok, const QString &error) {
         for (int i = m_profiles.size() - 1; i >= 0; --i)
             if (m_profiles[i].toMap().value("name").toString() == deleted)
                 m_profiles.removeAt(i);
+    }
+
+    if (!m_pendingNewProfile.isEmpty()) {
+        const QString created = m_pendingNewProfile;
+        m_pendingNewProfile.clear();
+        m_pendingPreviousActive.clear();
+        QVariantMap profile;
+        profile.insert("name", created);
+        profile.insert("overrides", m_overrides);
+        m_profiles.append(profile);
     }
 
     if (!m_pendingProfile.isEmpty()) {
@@ -798,6 +823,39 @@ void Backend::saveProfile(const QString &name) {
     writeProfiles();
     emit profilesChanged();
     notify("Omakey", tr("Profile saved: %1").arg(trimmed));
+}
+
+// Create a profile that starts from Omarchy's defaults rather than copying the
+// profile in use. The current profile is synced first so its settings stay
+// exactly as configured; only then is the new profile's empty override list
+// applied. The list entry appears after validation, so a rejected reset leaves
+// the previous profile active and still in the list.
+void Backend::createProfile(const QString &name) {
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty())
+        return;
+
+    if (m_profiles.isEmpty())
+        ensureDefaultProfile();
+
+    for (const QVariant &v : m_profiles) {
+        if (v.toMap().value("name").toString() == trimmed) {
+            // Names are identities; asking for one that exists switches to it
+            // instead of creating a duplicate.
+            loadProfile(trimmed);
+            return;
+        }
+    }
+
+    syncActiveProfile();
+    m_pendingNewProfile = trimmed;
+    m_pendingPreviousActive = m_activeProfile;
+    m_pendingProfile = trimmed;
+    m_pendingRestore = false;
+    // Stage the new active name before applying the empty overrides so the
+    // success branch writes the profile rather than syncing the old one.
+    m_activeProfile = trimmed;
+    applyOverrides({});
 }
 
 void Backend::loadProfile(const QString &name) {

@@ -31,7 +31,7 @@ ApplicationWindow {
         { title: qsTr("Recording a combination"), body: qsTr("While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.") },
         { title: qsTr("My changes"), body: qsTr("Lists only your modifications — rebinds, new bindings and unbound keys. Use the pencil icon to edit a change and the trash icon to delete it; both have tooltips. Editing an unbound key assigns it a new combination. Deleting restores the original Omarchy binding.") },
         { title: qsTr("New binding"), body: qsTr("Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.") },
-        { title: qsTr("Profiles"), body: qsTr("Save different sets of changes and switch between them: Save current stores your setup, Activate switches profiles, and the arrow buttons reorder them. Default is always present and cannot be deleted. A Switch profile binding cycles through every profile in a loop. Export and Import move every profile as one JSON file; Import asks for confirmation before replacing the current profiles.") },
+        { title: qsTr("Profiles"), body: qsTr("Profiles keep separate sets of changes. New profile starts empty, with all Omarchy defaults: it does not copy the changes of the profile in use, and that previous profile keeps its settings. Activate switches profiles, and the arrow buttons reorder them. Default is always present and cannot be deleted. A Switch profile binding cycles through every profile in a loop. Export and Import move every profile as one JSON file; Import asks for confirmation before replacing the current profiles.") },
         { title: qsTr("History"), body: qsTr("Every save, profile switch and restore keeps the previous state. History lists the last 20 states, newest first. Restore applies one as a normal change, so it can be undone too.") },
         { title: qsTr("Importing profiles"), body: qsTr("A profile export can contain Lua actions, which run with your permissions. Import shows a confirmation with an Allow Lua actions checkbox; leave it off for files you did not create, and a plain import refuses those files. Before replacing them, the current profiles.json is backed up next to it.") },
         { title: qsTr("Reset all"), body: qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") },
@@ -1228,9 +1228,9 @@ ApplicationWindow {
                     selectByMouse: true
                 }
                 PrimaryButton {
-                    text: qsTr("Save current")
+                    text: qsTr("New profile")
                     enabled: profileNameField.text.trim().length > 0
-                    onClicked: { backend.saveProfile(profileNameField.text.trim()); profileNameField.text = "" }
+                    onClicked: { backend.createProfile(profileNameField.text.trim()); profileNameField.text = "" }
                 }
             }
 
