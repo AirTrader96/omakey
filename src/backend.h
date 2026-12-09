@@ -67,6 +67,9 @@ public:
     Q_INVOKABLE void stopRecording();
 
     static int cycleProfileHeadless();
+    // Remove omakey's managed block, state and themed icon. Exported profile
+    // files live elsewhere and are deliberately left alone.
+    static QString uninstall(const QString &bindingsFile = {}, const QString &stateFile = {});
 
     // ---- testable pure helpers -------------------------------------------
     static QString normalizeCombo(const QString &combo);

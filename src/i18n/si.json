@@ -93,6 +93,7 @@
   "Reset all": "සියල්ල යළි සකසන්න",
   "Restore": "ප්‍රතිස්ථාපනය කරන්න",
   "Run command": "විධානය ධාවනය කරන්න",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "පැකේජය ඉවත් කිරීමට පෙර omakey --uninstall ධාවනය කරන්න: එය bindings.lua හි කළමනාකරණය කරන ලද කොටස, පැතිකඩ, වෙනස්කම්, ඉතිහාසය, උපස්ථ සහ තේමාගත අයිකන ආවරණය ඉවත් කරයි. වෙනත් තැනක අපනයනය කළ පැතිකඩ ගොනු රඳවා ගනී. ඉන්පසු පැකේජය ඉවත් කිරීමෙන් ද්විමය ගොනුව, ඩෙස්ක්ටොප් පිවිසුම සහ පැකේජගත අයිකනය මකා දමයි.",
   "Save and apply": "සුරකින්න සහ යොදන්න",
   "Save current": "වත්මන් සුරකින්න",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",

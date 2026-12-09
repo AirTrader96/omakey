@@ -93,6 +93,7 @@
   "Reset all": "I-reset ang lahat",
   "Restore": "Ibalik",
   "Run command": "Patakbuhin ang command",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Patakbuhin ang omakey --uninstall bago alisin ang package: inaalis nito ang managed block mula sa bindings.lua, mga profile, mga pagbabago, kasaysayan, mga backup at ang overlay ng icon na may tema. Pinapanatili ang mga profile file na na-export sa ibang lugar. Pagkatapos, binubura ng pag-alis ng package ang binary, desktop entry at naka-package na icon.",
   "Save and apply": "I-save at ilapat",
   "Save current": "I-save ang kasalukuyan",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",

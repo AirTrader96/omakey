@@ -93,6 +93,7 @@
   "Reset all": "Endurstilla allt",
   "Restore": "Endurheimta",
   "Run command": "Keyra skipun",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Keyrðu omakey --uninstall áður en pakkinn er fjarlægður: það fjarlægir stýrða blokkina úr bindings.lua, prófíla, breytingar, feril, öryggisafrit og þematengda ikonlagið. Prófílskrár sem fluttar eru út annars staðar varðveitast. Fjarlæging pakkans eyðir síðan keyrsluskránni, skjáborðsfærslunni og meðfylgjandi ikoninu.",
   "Save and apply": "Vista og virkja",
   "Save current": "Vista núverandi",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",

@@ -93,6 +93,7 @@
   "Reset all": "Mindent visszaállít",
   "Restore": "Visszaállítás",
   "Run command": "Parancs futtatása",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Futtasd az omakey --uninstall parancsot a csomag eltávolítása előtt: ez eltávolítja a kezelt blokkot a bindings.lua fájlból, a profilokat, a módosításokat, az előzményeket, a biztonsági mentéseket és a témázott ikonréteget. A máshová exportált profilfájlok megmaradnak. A csomag eltávolítása ezután törli a binárist, a desktop bejegyzést és a csomagolt ikont.",
   "Save and apply": "Mentés és alkalmazás",
   "Save current": "Jelenlegi mentése",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",

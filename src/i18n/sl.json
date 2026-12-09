@@ -97,6 +97,7 @@
   "Reset all": "Ponastavi vse",
   "Restore": "Obnovi",
   "Run command": "Zaženi ukaz",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Pred odstranitvijo paketa zaženite omakey --uninstall: odstrani upravljani blok iz bindings.lua, profile, spremembe, zgodovino, varnostne kopije in prekrivno ikono teme. Profilne datoteke, izvožene drugam, se ohranijo. Nato odstranitev paketa izbriše binarno datoteko, vnos v meniju aplikacij in ikono, vključeno v paket.",
   "Save and apply": "Shrani in uporabi",
   "Save current": "Shrani trenutni",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",

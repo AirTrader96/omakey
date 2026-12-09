@@ -93,6 +93,7 @@
   "Reset all": "Hammasini tiklash",
   "Restore": "Tiklash",
   "Run command": "Buyruqni bajarish",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Paketni olib tashlashdan oldin omakey --uninstall buyrugʻini bajaring: u bindings.lua, profillar, oʻzgarishlar, tarix, zaxira nusxalar va mavzuli belgi qatlamidagi boshqariladigan blokni olib tashlaydi. Boshqa joyga eksport qilingan profil fayllari saqlanadi. Keyin paketni olib tashlash ikkilik faylni, ish stoli yozuvini va paketlangan belgini oʻchiradi.",
   "Save and apply": "Saqlash va qoʻllash",
   "Save current": "Joriyni saqlash",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",

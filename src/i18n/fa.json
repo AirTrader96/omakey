@@ -93,6 +93,7 @@
   "Reset all": "بازنشانی همه",
   "Restore": "بازیابی",
   "Run command": "اجرای فرمان",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "پیش از حذف بسته، omakey --uninstall را اجرا کنید: بلوک مدیریت‌شده را از bindings.lua، و همچنین نمایه‌ها، تغییرات، تاریخچه، پشتیبان‌ها و لایه نماد تم را حذف می‌کند. فایل‌های نمایه‌ای که جای دیگری برون‌بری شده‌اند نگه داشته می‌شوند. سپس حذف بسته، باینری، ورودی میزکار و نماد بسته‌بندی‌شده را پاک می‌کند.",
   "Save and apply": "ذخیره و اعمال",
   "Save current": "ذخیره فعلی",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "مجموعه‌های مختلفی از تغییرات را ذخیره کنید و بین آن‌ها جابجا شوید. ذخیره فعلی تنظیمات شما را ذخیره می‌کند. فعال‌سازی نمایه را تغییر می‌دهد. دکمه‌های جهت‌دار ترتیب را تغییر می‌دهند. پیش‌فرض همیشه وجود دارد و قابل حذف نیست. عملکرد تغییر نمایه در کلید میانبر جدید یک کلید چرخش ایجاد می‌کند.",

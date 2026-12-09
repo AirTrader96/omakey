@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 
 #include <unistd.h>
+#include <cstdio>
 
 #include "backend.h"
 #include "theme.h"
@@ -112,6 +113,18 @@ int main(int argc, char *argv[]) {
     // rotate to the next saved profile and show a notification, without opening
     // the window.
     for (int i = 1; i < argc; ++i) {
+        if (QByteArray(argv[i]) == "--uninstall") {
+            qputenv("QT_QPA_PLATFORM", "offscreen");
+            QGuiApplication app(argc, argv);
+            const QString error = Backend::uninstall();
+            if (!error.isEmpty()) {
+                std::fprintf(stderr, "omakey: %s\n", qUtf8Printable(error));
+                return 1;
+            }
+            std::fprintf(stdout, "omakey: removed the managed block, profiles, history and themed icon\n");
+            std::fprintf(stdout, "omakey: exported profile files were left untouched\n");
+            return 0;
+        }
         if (QByteArray(argv[i]) == "--cycle-profile") {
             qputenv("QT_QPA_PLATFORM", "offscreen");
             QGuiApplication app(argc, argv);

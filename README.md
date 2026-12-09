@@ -109,11 +109,18 @@ System keys (media keys, mouse and lid-switch binds) are shown read-only.
 
 ## Uninstalling
 
-Removing the package switches omakey's changes off on the next reload: every
-combination it rebound goes back to what it was before, and anything you wrote
-by hand is left alone. The managed block stays in `bindings.lua` but does
-nothing while the binary is missing, and your profiles are kept, so installing
-omakey again brings the setup straight back.
+Close Omakey first, then run the uninstall helper before removing the package:
+
+```bash
+omakey --uninstall
+sudo pacman -R omakey
+```
+
+`omakey --uninstall` removes the managed block from `bindings.lua` (restoring
+Omarchy's defaults), all omakey state (profiles, changes, history, snapshots),
+the timestamped backups, and the themed icon overlay. Profile files you
+exported elsewhere are left untouched. Package removal then deletes the binary,
+the desktop entry and the packaged icon.
 
 ## How it writes
 

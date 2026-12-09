@@ -95,6 +95,7 @@
   "Reset all": "Restableix-ho tot",
   "Restore": "Restaura",
   "Run command": "Executa una ordre",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Executa omakey --uninstall abans d'eliminar el paquet: elimina el bloc gestionat de bindings.lua, els perfils, els canvis, l'historial, les còpies de seguretat i la sobreposició de la icona del tema. Els fitxers de perfil exportats a un altre lloc es conserven. Després, eliminar el paquet suprimeix el binari, l'entrada d'escriptori i la icona empaquetada.",
   "Save and apply": "Desa i aplica",
   "Save current": "Desa l'actual",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Desa diferents conjunts de canvis i canvia entre ells. Desa l'actual guarda la teva configuració. Activa canvia de perfil. Les fletxes reordenen. Per defecte sempre és present i no es pot eliminar. L'acció Canviar perfil a Afegir drecera crea una tecla de cicle.",

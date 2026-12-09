@@ -93,6 +93,7 @@
   "Reset all": "அனைத்தையும் மீட்டமை",
   "Restore": "மீட்டெடு",
   "Run command": "கட்டளையை இயக்கு",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "தொகுப்பை நீக்குவதற்கு முன் omakey --uninstall இயக்கவும்: இது bindings.lua-இலிருந்து நிர்வகிக்கப்பட்ட தொகுதியையும், சுயவிவரங்கள், மாற்றங்கள், வரலாறு, காப்புப்பிரதிகள் மற்றும் தீம் செய்யப்பட்ட ஐகான் மேலடுக்கையும் நீக்குகிறது. வேறு இடத்தில் ஏற்றுமதி செய்யப்பட்ட சுயவிவரக் கோப்புகள் வைக்கப்படும். பின்னர் தொகுப்பை நீக்குவது பைனரி, டெஸ்க்டாப் உள்ளீடு மற்றும் தொகுக்கப்பட்ட ஐகானை நீக்கும்.",
   "Save and apply": "சேமித்து பயன்படுத்து",
   "Save current": "தற்போதையதைச் சேமி",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",

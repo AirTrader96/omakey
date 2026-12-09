@@ -36,7 +36,7 @@ ApplicationWindow {
         { title: qsTr("Importing profiles"), body: qsTr("A profile export can contain Lua actions, which run with your permissions. Import shows a confirmation with an Allow Lua actions checkbox; leave it off for files you did not create, and a plain import refuses those files. Before replacing them, the current profiles.json is backed up next to it.") },
         { title: qsTr("Reset all"), body: qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") },
         { title: qsTr("Persistence"), body: qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.") },
-        { title: qsTr("Uninstalling"), body: qsTr("Removing the package switches omakey's changes off on the next reload: every combination it rebound goes back to what it was before, and anything you wrote by hand is left alone. Your profiles are kept, so installing omakey again brings the setup back.") }
+        { title: qsTr("Uninstalling"), body: qsTr("Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.") }
     ]
 
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { if (dlgOverlay.visible) dlgOverlay.close() } }

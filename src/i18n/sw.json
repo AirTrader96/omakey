@@ -93,6 +93,7 @@
   "Reset all": "Weka upya yote",
   "Restore": "Rejesha",
   "Run command": "Tekeleza amri",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Endesha omakey --uninstall kabla ya kuondoa kifurushi: huondoa kizuizi kinachosimamiwa kutoka bindings.lua, wasifu, mabadiliko, historia, nakala rudufu na kifuniko cha aikoni cha mandhari. Faili za wasifu zilizohamishwa mahali pengine huhifadhiwa. Kisha kuondoa kifurushi hufuta faili ya binary, kiingilio cha desktop na aikoni ya kifurushi.",
   "Save and apply": "Hifadhi na utumie",
   "Save current": "Hifadhi ya sasa",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",

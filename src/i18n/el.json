@@ -93,6 +93,7 @@
   "Reset all": "Επαναφορά όλων",
   "Restore": "Επαναφορά",
   "Run command": "Εκτέλεση εντολής",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Εκτελέστε το omakey --uninstall πριν από την αφαίρεση του πακέτου: αφαιρεί το διαχειριζόμενο μπλοκ από το bindings.lua, τα προφίλ, τις αλλαγές, το ιστορικό, τα αντίγραφα ασφαλείας και το θεματικό επίστρωμα εικονιδίων. Τα αρχεία προφίλ που έχουν εξαχθεί αλλού διατηρούνται. Στη συνέχεια, η αφαίρεση του πακέτου διαγράφει το εκτελέσιμο, την καταχώριση desktop και το εικονίδιο του πακέτου.",
   "Save and apply": "Αποθήκευση και εφαρμογή",
   "Save current": "Αποθήκευση τρέχοντος",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Αποθηκεύστε διαφορετικά σύνολα αλλαγών και εναλλάξτε τα. Η Αποθήκευση τρέχοντος αποθηκεύει τη ρύθμισή σας. Η Ενεργοποίηση εναλλάσσει προφίλ. Τα βέλη αναδιατάσσουν. Το Προεπιλογή υπάρχει πάντα και δεν διαγράφεται. Η ενέργεια Εναλλαγή προφίλ στη Νέα δέσμευση δημιουργεί ένα πλήκτρο εναλλαγής.",

@@ -903,6 +903,67 @@ private slots:
         QCOMPARE(backend.overrides().size(), 1);
     }
 
+    // Uninstall must leave no app state behind, but must not touch profile
+    // files the user exported to their own location.
+    void uninstallRemovesStateButKeepsExportedProfiles()
+    {
+        EnvGuard guard;
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        writeFakeTools(bin, dir.filePath("configerrors.txt"));
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        Backend backend(bindings, state);
+        backend.ensureDefaultProfile();
+
+        QVariantMap add;
+        add.insert("type", "add");
+        add.insert("new_combo", "SUPER + 1");
+        add.insert("description", "Test");
+        add.insert("action_type", "cmd");
+        add.insert("action_value", "true");
+        backend.saveOverride(add, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QVERIFY(QFileInfo::exists(state));
+        write(bindings + ".omakey.bak.123", "backup");
+        QVERIFY(QFileInfo::exists(bindings + ".omakey.bak.123"));
+
+        const QString exported = dir.filePath("exported-profiles.json");
+        backend.exportProfiles(exported);
+        QVERIFY(QFileInfo::exists(exported));
+
+        QDir().mkpath(home + "/.config/omarchy/icons/papercraft");
+        write(home + "/.config/omarchy/icons/papercraft/omakey.svg.tpl", "themed");
+        QDir().mkpath(home + "/.local/state/omarchy/current/icons");
+        write(home + "/.local/state/omarchy/current/icons/omakey.svg", "rendered");
+        QDir().mkpath(home + "/.local/share/icons/hicolor/scalable/apps");
+        write(home + "/.local/share/icons/hicolor/scalable/apps/omakey.svg", "link");
+
+        const QString error = Backend::uninstall(bindings, state);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+
+        QFile config(bindings);
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        const QString remaining = QString::fromUtf8(config.readAll());
+        QVERIFY(remaining.contains("-- existing user content"));
+        QVERIFY(!remaining.contains("omakey:begin"));
+
+        QVERIFY(!QFileInfo::exists(QFileInfo(state).absolutePath()));
+        QVERIFY(!QFileInfo::exists(bindings + ".omakey.bak.123"));
+        QVERIFY(QFileInfo::exists(exported));
+
+        QVERIFY(!QFileInfo::exists(home + "/.config/omarchy/icons/papercraft/omakey.svg.tpl"));
+        QVERIFY(!QFileInfo::exists(home + "/.local/state/omarchy/current/icons/omakey.svg"));
+        QVERIFY(!QFileInfo::exists(home + "/.local/share/icons/hicolor/scalable/apps/omakey.svg"));
+    }
+
     // A second save can start before the first validation has settled. If the
     // second one fails, rollback must return to the last file Hyprland
     // accepted, not to the first (unvalidated) save.

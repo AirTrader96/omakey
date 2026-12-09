@@ -983,6 +983,80 @@ void Backend::cycleProfile() {
     loadProfile(m_profiles[next].toMap().value("name").toString());
 }
 
+QString Backend::uninstall(const QString &bindingsFile, const QString &stateFile) {
+    const QString bindings = bindingsFile.isEmpty()
+        ? QDir::homePath() + "/.config/hypr/bindings.lua" : bindingsFile;
+    const QString state = stateFile.isEmpty()
+        ? QDir::homePath() + "/.local/state/omakey/overrides.json" : stateFile;
+
+    // Strip only our full managed marker; a user's own "-- omakey:begin"
+    // comment must not be mistaken for the block.
+    const QString beginMarker = "-- omakey:begin (managed by omakey";
+    const QString endMarker = "-- omakey:end";
+    QFile in(bindings);
+    if (in.exists()) {
+        if (!in.open(QIODevice::ReadOnly))
+            return QStringLiteral("Cannot read %1").arg(bindings);
+        const QString content = QString::fromUtf8(in.readAll());
+        in.close();
+        const int begin = content.indexOf(beginMarker);
+        if (begin >= 0) {
+            const int end = content.indexOf(endMarker, begin);
+            if (end < 0)
+                return QStringLiteral("Managed block in %1 has no end marker").arg(bindings);
+            QString tail = content.mid(end + endMarker.length());
+            if (tail.startsWith('\n'))
+                tail.remove(0, 1);
+            const QString updated = content.left(begin) + tail;
+            QSaveFile out(bindings);
+            if (!out.open(QIODevice::WriteOnly))
+                return QStringLiteral("Cannot write %1").arg(bindings);
+            out.write(updated.toUtf8());
+            if (!out.commit())
+                return QStringLiteral("Cannot replace %1").arg(bindings);
+        }
+    }
+
+    // Backups and staging files next to the config belong to the app too.
+    const QDir configDir(QFileInfo(bindings).absolutePath());
+    const QString backupPattern = QFileInfo(bindings).fileName() + ".omakey.*";
+    for (const QFileInfo &fi : configDir.entryInfoList({backupPattern}, QDir::Files))
+        QFile::remove(fi.absoluteFilePath());
+
+    // Profiles, changes, history and snapshots all live under the state dir.
+    // Exported profile files are outside it and are deliberately untouched.
+    QDir stateDir(QFileInfo(state).absolutePath());
+    if (stateDir.exists() && !stateDir.removeRecursively())
+        return QStringLiteral("Cannot remove %1").arg(stateDir.absolutePath());
+
+    // Remove the themed icon overlay and the rendered copy/link Omarchy made.
+    const QDir overlays(QDir::homePath() + "/.config/omarchy/icons");
+    for (const QFileInfo &entry : overlays.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFile::remove(entry.absoluteFilePath() + "/omakey.svg.tpl");
+        QDir().rmdir(entry.absoluteFilePath()); // succeeds only if now empty
+    }
+    QFile::remove(QDir::homePath() + "/.local/state/omarchy/current/icons/omakey.svg");
+    QFile::remove(QDir::homePath() + "/.local/share/icons/hicolor/scalable/apps/omakey.svg");
+
+    // Ask Omarchy to redraw the icon set so the shell also drops its cached
+    // copy; with no omakey template left, this removes the icon everywhere.
+    const QString iconTool = QStandardPaths::findExecutable("omarchy-theme-set-icons");
+    if (!iconTool.isEmpty()) {
+        QProcess icons;
+        icons.setProcessEnvironment(backendEnv());
+        icons.start(iconTool, {});
+        icons.waitForFinished(5000);
+    }
+
+    // Put the restored Omarchy defaults into effect immediately.
+    QProcess reload;
+    reload.setProcessEnvironment(backendEnv());
+    reload.start("hyprctl", {"reload"});
+    reload.waitForFinished(3000);
+
+    return QString();
+}
+
 int Backend::cycleProfileHeadless() {
     Backend backend;
     if (backend.m_profiles.size() < 2)

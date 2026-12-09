@@ -93,6 +93,7 @@
   "Reset all": "सभी रीसेट करें",
   "Restore": "पुनर्स्थापित करें",
   "Run command": "कमांड चलाएँ",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "पैकेज हटाने से पहले omakey --uninstall चलाएँ: यह bindings.lua से प्रबंधित ब्लॉक, और प्रोफ़ाइल, परिवर्तन, इतिहास, बैकअप और थीम वाली आइकन ओवरले हटा देता है। कहीं और निर्यात की गई प्रोफ़ाइल फ़ाइलें रखी जाती हैं। फिर पैकेज हटाने पर बाइनरी, डेस्कटॉप एंट्री और पैकेज्ड आइकन हट जाते हैं।",
   "Save and apply": "सहेजें और लागू करें",
   "Save current": "वर्तमान सहेजें",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",

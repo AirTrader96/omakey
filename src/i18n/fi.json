@@ -93,6 +93,7 @@
   "Reset all": "Palauta kaikki",
   "Restore": "Palauta",
   "Run command": "Suorita komento",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Suorita omakey --uninstall ennen paketin poistamista: se poistaa hallinnoidun lohkon bindings.lua-tiedostosta sekä profiilit, muutokset, historian, varmuuskopiot ja teemapohjaisen kuvakepeitteen. Muualle viedyt profiilitiedostot säilyvät. Paketin poisto poistaa sen jälkeen binaarin, työpöytämerkinnän ja pakettiin kuuluvan kuvakkeen.",
   "Save and apply": "Tallenna ja ota käyttöön",
   "Save current": "Tallenna nykyinen",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Tallenna erilaisia muutosjoukkoja ja vaihda niiden välillä. Tallenna nykyinen tallentaa asetuksesi. Aktivoi vaihtaa profiilia. Nuolinäppäimet järjestävät uudelleen. Oletus on aina läsnä eikä sitä voi poistaa. Vaihda profiilia -toiminto Uudessa pikanäppäimessä luo kiertonäppäimen.",

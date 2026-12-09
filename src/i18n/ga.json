@@ -99,6 +99,7 @@
   "Reset all": "Athshocraigh gach rud",
   "Restore": "Athchóirigh",
   "Run command": "Rith ordú",
+  "Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.": "Rith omakey --uninstall sula mbaintear an pacáiste: baineann sé an bloc bainistithe as bindings.lua, na próifílí, na hathruithe, an stair, na cúltacaí agus an forleagan deilbhíne téamaigh. Coinnítear comhaid phróifíle a easpórtáladh in áit eile. Ansin, nuair a bhaintear an pacáiste, scriostar an dénártha, an iontráil deisce agus an deilbhín pacáistithe.",
   "Save and apply": "Sábháil agus cuir i bhfeidhm",
   "Save current": "Sábháil reatha",
   "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.": "Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.",
