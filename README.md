@@ -43,8 +43,8 @@ dependencies.
 
 ### Rebind
 
-Press *Rebind* on a row, then either click the recorder and press the new
-combination, or type it (`SUPER + SHIFT + K`). A red label appears the moment
+Press the pencil icon (tooltip *Rebind*) on a row, then either click the
+recorder and press the new combination, or type it (`SUPER + SHIFT + K`). A red label appears the moment
 the combination is already taken. If you take a combination that belongs to
 another function, that function is unbound and appears under *My changes* so
 you can give it a new free combination.
@@ -64,14 +64,16 @@ you can give it a new free combination.
 
 ### Unbind
 
-Press *Unbind* on a binding to free its combination. The unbound function then
+Press the broken-chain icon (tooltip *Unbind*) on a binding to free its combination. The unbound function then
 appears under *My changes* so you can give it a new combination (or delete the
 entry to restore the original).
 
 ### My changes
 
-Lists what omakey added, so you can edit or delete it, or *Reset all* to
-restore the defaults.
+Lists what omakey added. The pencil icon edits an entry and the trash icon
+deletes it; both show a tooltip on hover. Editing an unbound key assigns it a
+new combination, deleting the entry restores the original binding. *Reset all*
+restores the defaults.
 
 ### Profiles
 
@@ -84,7 +86,16 @@ Profiles keep separate sets of changes and let you switch between them:
 - A *Switch profile* binding cycles through every profile in a loop, so one
   hotkey can rotate between your setups.
 - *Export* and *Import* move every profile as one JSON file, for a backup or
-  another machine.
+  another machine. Import asks for confirmation before replacing the current
+  profiles and keeps a backup of `profiles.json`. Leave the *Allow Lua actions*
+  checkbox off for files you did not create: Lua actions run with your
+  permissions.
+
+### History
+
+Every save, profile switch and restore keeps the state it replaced. *History*
+lists the last 20 states, newest first. *Restore* applies one as a normal
+change, so it can be undone the same way.
 
 System keys (media keys, mouse and lid-switch binds) are shown read-only.
 

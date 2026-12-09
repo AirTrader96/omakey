@@ -400,11 +400,22 @@ ApplicationWindow {
 
             RowLayout {
                 spacing: 12
-                Label {
-                    text: "Omakey"
-                    font.pixelSize: 22
-                    font.bold: true
-                    color: theme.accent
+                RowLayout {
+                    spacing: 6
+                    Layout.alignment: Qt.AlignVCenter
+                    Accessible.name: "Omakey"
+
+                    Label {
+                        text: "Oma"
+                        font.pixelSize: 22
+                        font.bold: true
+                        color: theme.brightForeground
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+                    KeyCap {
+                        text: "key"
+                        Layout.alignment: Qt.AlignVCenter
+                    }
                 }
                 TextField {
                     id: searchField
@@ -540,15 +551,17 @@ ApplicationWindow {
                         }
 
                         RowLayout {
-                            spacing: 6
+                            spacing: 2
                             visible: activeTab === "all"
-                            PrimaryButton {
-                                text: qsTr("Rebind")
+                            IconButton {
+                                icon.source: "qrc:/icons/edit.svg"
+                                tip: qsTr("Rebind")
                                 visible: modelData.rebindable
                                 onClicked: openRebind(modelData)
                             }
-                            SecondaryButton {
-                                text: qsTr("Unbind")
+                            IconButton {
+                                icon.source: "qrc:/icons/unlink.svg"
+                                tip: qsTr("Unbind")
                                 visible: !modelData.system
                                 onClicked: backend.saveOverride({
                                     type: "unbind",
@@ -561,14 +574,16 @@ ApplicationWindow {
                         }
 
                         RowLayout {
-                            spacing: 6
+                            spacing: 2
                             visible: activeTab === "changes"
-                            SecondaryButton {
-                                text: qsTr("Edit")
+                            IconButton {
+                                icon.source: "qrc:/icons/edit.svg"
+                                tip: qsTr("Edit")
                                 onClicked: openEdit(modelData.override, modelData.index)
                             }
-                            SecondaryButton {
-                                text: qsTr("Delete")
+                            IconButton {
+                                icon.source: "qrc:/icons/trash.svg"
+                                tip: qsTr("Delete")
                                 onClicked: backend.removeOverride(modelData.index)
                             }
                         }
@@ -582,12 +597,14 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 color: theme.brightForeground
                 text: qsTr("HOW TO USE OMAKEY") + "\n\n" +
-                    qsTr("All bindings") + "\n" + qsTr("Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. Click the pencil to rebind or Unbind to remove. Changed bindings appear under My changes.") + "\n\n" +
-                    qsTr("Rebinding a key") + "\n" + qsTr("Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.") + "\n\n" +
+                    qsTr("All bindings") + "\n" + qsTr("Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. The pencil icon rebinds a key, and the broken-chain icon (tooltip Unbind) removes its binding. Changed bindings appear under My changes.") + "\n\n" +
+                    qsTr("Rebinding a key") + "\n" + qsTr("Click the pencil icon on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type it manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.") + "\n\n" +
                     qsTr("Recording a combination") + "\n" + qsTr("While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.") + "\n\n" +
-                    qsTr("My changes") + "\n" + qsTr("Lists only your modifications — rebinds, new bindings, unbound keys. Each can be edited or removed. Editing an unbound key assigns it a new combination. Deleting restores the original Omarchy binding.") + "\n\n" +
+                    qsTr("My changes") + "\n" + qsTr("Lists only your modifications — rebinds, new bindings and unbound keys. Use the pencil icon to edit a change and the trash icon to delete it; both have tooltips. Editing an unbound key assigns it a new combination. Deleting restores the original Omarchy binding.") + "\n\n" +
                     qsTr("New binding") + "\n" + qsTr("Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.") + "\n\n" +
-                    qsTr("Profiles") + "\n" + qsTr("Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.") + "\n\n" +
+                    qsTr("Profiles") + "\n" + qsTr("Save different sets of changes and switch between them: Save current stores your setup, Activate switches profiles, and the arrow buttons reorder them. Default is always present and cannot be deleted. A Switch profile binding cycles through every profile in a loop. Export and Import move every profile as one JSON file; Import asks for confirmation before replacing the current profiles.") + "\n\n" +
+                    qsTr("History") + "\n" + qsTr("Every save, profile switch and restore keeps the previous state. History lists the last 20 states, newest first. Restore applies one as a normal change, so it can be undone too.") + "\n\n" +
+                    qsTr("Importing profiles") + "\n" + qsTr("A profile export can contain Lua actions, which run with your permissions. Import shows a confirmation with an Allow Lua actions checkbox; leave it off for files you did not create, and a plain import refuses those files. Before replacing them, the current profiles.json is backed up next to it.") + "\n\n" +
                     qsTr("Reset all") + "\n" + qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") + "\n\n" +
                     qsTr("Persistence") + "\n" + qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.") + "\n\n" +
                     qsTr("Uninstalling") + "\n" + qsTr("Removing the package switches omakey's changes off on the next reload: every combination it rebound goes back to what it was before, and anything you wrote by hand is left alone. Your profiles are kept, so installing omakey again brings the setup back.")
@@ -596,16 +613,19 @@ ApplicationWindow {
     }
 
     function overrideSummary(o) {
+        if (!o) return ""
         if (o.type === "unbind") return qsTr("unbound") + " " + (o.description || o.old_combo)
         return o.new_combo
     }
     function overrideActionLabel(o) {
+        if (!o) return ""
         if (o.action_type === "launch") return qsTr("Launch app")
         if (o.action_type === "cycle-profile") return qsTr("Switch profile")
         if (o.action_type === "lua") return qsTr("Custom action")
         return o.action_type || ""
     }
     function overrideDesc(o) {
+        if (!o) return ""
         if (o.type === "rebind") return qsTr("instead of %1").arg(o.old_combo) + " — " + (o.description || "")
         if (o.type === "unbind") return qsTr("Unbound:") + " " + (o.old_combo || o.description)
         return o.description || (o.action_type === "cmd" ? o.action_value : overrideActionLabel(o))
