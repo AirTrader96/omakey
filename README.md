@@ -97,6 +97,14 @@ Every save, profile switch and restore keeps the state it replaced. *History*
 lists the last 20 states, newest first. *Restore* applies one as a normal
 change, so it can be undone the same way.
 
+### Themed icon
+
+Omakey ships an Omarchy 4.6 icon template. On startup it adds a user overlay
+`~/.config/omarchy/icons/<set>/omakey.svg.tpl` for every non-*Original* icon
+set and asks Omarchy to redraw the icons, so the launcher and window icon
+follow the current theme. Switching to *Original* keeps the packaged icon, and
+the template is never written into `/usr/share/omarchy`.
+
 System keys (media keys, mouse and lid-switch binds) are shown read-only.
 
 ## Uninstalling

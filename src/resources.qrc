@@ -6,6 +6,7 @@
         <file alias="SecondaryButton.qml">SecondaryButton.qml</file>
         <file alias="PrimaryButton.qml">PrimaryButton.qml</file>
         <file alias="icons/check.svg">icons/check.svg</file>
+        <file alias="icons/omakey.svg.tpl">icons/omakey.svg.tpl</file>
         <file alias="icons/edit.svg">icons/edit.svg</file>
         <file alias="icons/check-active.svg">icons/check-active.svg</file>
         <file alias="icons/trash.svg">icons/trash.svg</file>
