@@ -331,6 +331,24 @@ private slots:
         QVERIFY(translator.translate("Main", "Quit").isNull());
     }
 
+    // Omarchy writes the language file when the user picks a language under
+    // Setup > Language; the translator must pick that up without a restart.
+    void translatorReloadsWhenLanguageChanges()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/language", "en\n");
+        write(dir.path() + "/en.json", R"({"Save": "Save"})");
+        write(dir.path() + "/ru.json", R"({"Save": "Сохранить"})");
+
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("en"));
+        QCOMPARE(translator.translate("Main", "Save"), QString("Save"));
+
+        write(dir.path() + "/language", "ru\n");
+        QTRY_COMPARE_WITH_TIMEOUT(translator.language(), QString("ru"), 3000);
+        QCOMPARE(translator.translate("Main", "Save"), QString("Сохранить"));
+    }
+
     void translatorPicksPluralForms()
     {
         QTemporaryDir dir;
