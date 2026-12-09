@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDateTime>
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QProcess>
@@ -23,17 +24,20 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList overrides READ overrides NOTIFY overridesChanged)
     Q_PROPERTY(QVariantList apps READ apps NOTIFY appsChanged)
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
+    Q_PROPERTY(QVariantList backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(QString activeProfile READ activeProfile NOTIFY profilesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
     explicit Backend(const QString &bindingsFile = {}, const QString &stateFile = {}, QObject *parent = nullptr);
+    ~Backend() override;
 
     QVariantList bindings() const { return m_bindings; }
     QVariantList overrides() const { return m_overrides; }
     QVariantList apps() const { return m_apps; }
     QVariantList profiles() const;
+    QVariantList backups() const;
     QString activeProfile() const { return m_activeProfile; }
     QString status() const { return m_status; }
     bool busy() const { return m_busy; }
@@ -46,7 +50,13 @@ public:
     Q_INVOKABLE void saveOverridePair(const QVariantMap &unbind, const QVariantMap &entry, int index);
     Q_INVOKABLE void removeOverride(int index);
     Q_INVOKABLE void resetAll();
+    Q_INVOKABLE void exportProfiles(const QString &path);
+    Q_INVOKABLE void importProfiles(const QString &path);
+    Q_INVOKABLE void importProfilesTrusted(const QString &path);
+    Q_INVOKABLE QString defaultProfilesPath() const;
+    Q_INVOKABLE void restoreBackup(const QString &id);
     Q_INVOKABLE void saveProfile(const QString &name);
+    Q_INVOKABLE void createProfile(const QString &name);
     Q_INVOKABLE void loadProfile(const QString &name);
     Q_INVOKABLE void deleteProfile(const QString &name);
     Q_INVOKABLE void moveProfileUp(const QString &name);
@@ -57,6 +67,9 @@ public:
     Q_INVOKABLE void stopRecording();
 
     static int cycleProfileHeadless();
+    // Remove omakey's managed block, state and themed icon. Exported profile
+    // files live elsewhere and are deliberately left alone.
+    static QString uninstall(const QString &bindingsFile = {}, const QString &stateFile = {});
 
     // ---- testable pure helpers -------------------------------------------
     static QString normalizeCombo(const QString &combo);
@@ -76,6 +89,7 @@ signals:
     void overridesChanged();
     void appsChanged();
     void profilesChanged();
+    void backupsChanged();
     void statusChanged();
     void busyChanged();
 
@@ -84,14 +98,24 @@ private:
     void loadApps();
     void loadProfiles();
     void ensureManagedBlock();
+    void writeSnapshot(const QVariantList &overrides);
+    static void pruneSnapshots(const QString &directory, int keep);
     void writeProfiles();
     void syncActiveProfile();
-    bool applyOverrides(const QVariantList &overrides, QString *error);
+    void applyOverrides(const QVariantList &overrides, bool keepPendingDelete = false);
     void notify(const QString &title, const QString &body);
     void onMenuFinished();
     void scheduleReload();
     void writeStateJson();
-    bool writeBlockAndReload(QString *error);
+    bool writeBlock(QString *error);
+    void startValidation();
+    void finishValidation(int gen, bool ok, const QString &error);
+    void revertPendingNewProfile();
+    QString rollbackConfig();
+    void ensureValidatedBackup();
+    void updateValidatedBackup();
+    void importProfilesFrom(const QString &path, bool allowLua);
+    void backupProfilesFile();
     void commit();
     void setStatus(const QString &s);
     void setBusy(bool b);
@@ -101,14 +125,49 @@ private:
     QString m_bindingsFile;
     QString m_stateFile;
     QString m_profilesFile;
+    QString m_snapshotsDir;
+    // The History popup asks for backups() from three bindings; rebuild the
+    // list only when a snapshot is added, not on every read.
+    mutable QVariantList m_backupsCache;
+    mutable bool m_backupsDirty = true;
+    mutable QDateTime m_backupsCacheMtime;
     QVariantList m_bindings;
     QVariantList m_overrides;
+    // The overrides last written to disk. The difference between this and
+    // m_overrides is what a pending change would do, and what a snapshot has
+    // to capture before that change is applied.
+    QVariantList m_applied;
     QVariantList m_apps;
     QVariantList m_profiles;
     QString m_activeProfile;
     QString m_status;
     QString m_menuOutput;
     bool m_busy = false;
+
+    // The write is synchronous (a local file write takes microseconds) but the
+    // hyprctl validation that follows it is not: it runs on these two processes
+    // so the window keeps painting while Hyprland reloads.
+    QProcess m_validateReload;
+    QProcess m_validateErrors;
+    // A copy of bindings.lua as it was last accepted by Hyprland. Rollback
+    // restores this, never an intermediate file that was written but not yet
+    // validated.
+    QString m_validatedBackup;
+    bool m_pendingWrote = false;
+    bool m_pendingRestore = false;
+    // A killed or superseded process still emits finished, and its signal can
+    // arrive after the next attempt has started. Each attempt carries a number
+    // so a stale result is ignored instead of settling the wrong change.
+    int m_validateGen = 0;
+    QString m_pendingProfile;
+    // A profile being created starts empty; its list entry is only added once
+    // Hyprland accepts the reset, so a failed reset leaves the old profile
+    // active and the list untouched.
+    QString m_pendingNewProfile;
+    QString m_pendingPreviousActive;
+    // The profile whose deletion waits for the fallback configuration to pass
+    // validation; until then it stays in m_profiles.
+    QString m_pendingDeletedProfile;
 
     QProcess m_menuProcess;
     QTimer m_menuTimeout;

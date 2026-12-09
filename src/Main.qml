@@ -11,9 +11,9 @@ ApplicationWindow {
     minimumHeight: 480
     visible: true
     title: "Omakey"
-    color: "#0e0e10"
+    color: theme.darkerBackground
 
-    Material.theme: Material.Dark
+    Material.theme: theme.dark ? Material.Dark : Material.Light
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
 
@@ -25,6 +25,19 @@ ApplicationWindow {
 
     property string activeTab: "all"
     property var rows: []
+    property var helpSections: [
+        { title: qsTr("All bindings"), body: qsTr("Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. The pencil icon rebinds a key, and the broken-chain icon (tooltip Unbind) removes its binding. Changed bindings appear under My changes.") },
+        { title: qsTr("Rebinding a key"), body: qsTr("Click the pencil icon on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type it manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.") },
+        { title: qsTr("Recording a combination"), body: qsTr("While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.") },
+        { title: qsTr("My changes"), body: qsTr("Lists only your modifications — rebinds, new bindings and unbound keys. Use the pencil icon to edit a change and the trash icon to delete it; both have tooltips. Editing an unbound key assigns it a new combination. Deleting restores the original Omarchy binding.") },
+        { title: qsTr("New binding"), body: qsTr("Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.") },
+        { title: qsTr("Profiles"), body: qsTr("Profiles keep separate sets of changes. New profile starts empty, with all Omarchy defaults: it does not copy the changes of the profile in use, and that previous profile keeps its settings. Activate switches profiles, and the arrow buttons reorder them. Default is always present and cannot be deleted. A Switch profile binding cycles through every profile in a loop. Export and Import move every profile as one JSON file; Import asks for confirmation before replacing the current profiles.") },
+        { title: qsTr("History"), body: qsTr("Every save, profile switch and restore keeps the previous state. History lists the last 20 states, newest first. Restore applies one as a normal change, so it can be undone too.") },
+        { title: qsTr("Importing profiles"), body: qsTr("A profile export can contain Lua actions, which run with your permissions. Import shows a confirmation with an Allow Lua actions checkbox; leave it off for files you did not create, and a plain import refuses those files. Before replacing them, the current profiles.json is backed up next to it.") },
+        { title: qsTr("Reset all"), body: qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") },
+        { title: qsTr("Persistence"), body: qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.") },
+        { title: qsTr("Uninstalling"), body: qsTr("Run omakey --uninstall before removing the package: it removes the managed block from bindings.lua, profiles, changes, history, backups and the themed icon overlay. Profile files exported elsewhere are kept. Package removal then deletes the binary, desktop entry and packaged icon.") }
+    ]
 
     Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: { if (dlgOverlay.visible) dlgOverlay.close() } }
 
@@ -125,15 +138,77 @@ ApplicationWindow {
         return ""
     }
 
+    // Canonical enough for comparing a row with an override: case and spaces
+    // are normalized, but modifier order is left to the backend.
+    function comboKey(c) {
+        return String(c || "").toUpperCase().split("+")
+            .map(function (part) { return part.trim() })
+            .filter(function (part) { return part.length > 0 })
+            .join(" + ")
+    }
+
+    // Function identity for matching an unbound override with the live row of
+    // the same function. A combo is not an identity: the combo of an unbound
+    // function can be taken by another function, and then both still deserve a
+    // row in All bindings (one Unbound, one Changed).
+    function bindingIdentity(b) {
+        return String(b.description || "") + "\u0001" +
+               String(b.kind || "") + "\u0001" + String(b.arg || "")
+    }
+
+    function bindingState(canon) {
+        const key = comboKey(canon)
+        let changed = false
+        for (let i = 0; i < backend.overrides.length; i++) {
+            const o = backend.overrides[i]
+            if (o.type === "unbind" && comboKey(o.old_combo) === key)
+                return "unbound"
+            if ((o.type === "rebind" || o.type === "add") && comboKey(o.new_combo) === key)
+                changed = true
+        }
+        return changed ? "changed" : ""
+    }
+
     function refreshRows() {
         const q = searchField.text.toLowerCase()
         const arr = []
         if (activeTab === "all") {
+            const seenFunctions = {}
             for (let i = 0; i < backend.bindings.length; i++) {
                 const b = backend.bindings[i]
+                seenFunctions[bindingIdentity(b)] = true
                 const hay = (b.combo + " " + b.description).toLowerCase()
                 if (q && hay.indexOf(q) < 0) continue
-                arr.push(b)
+                arr.push({
+                    combo: b.combo || "", canon: b.canon || "",
+                    description: b.description || "", kind: b.kind || "",
+                    arg: b.arg || "", system: b.system === true,
+                    rebindable: b.rebindable === true, state: bindingState(b.canon)
+                })
+            }
+            // An unbound function disappears from the live keybinding list;
+            // keep it visible in All bindings with an explicit "Unbound" badge
+            // so the change is not invisible unless the user switches tabs.
+            for (let j = 0; j < backend.overrides.length; j++) {
+                const o = backend.overrides[j]
+                if (o.type !== "unbind")
+                    continue
+                // Zoom out by function, not by combo: the freed combo may now
+                // belong to the function that took it, but this one is still
+                // unbound and must not silently vanish from All bindings.
+                const fn = bindingIdentity(o)
+                if (seenFunctions[fn])
+                    continue
+                const hay = ((o.old_combo || "") + " " + (o.description || "")).toLowerCase()
+                if (q && hay.indexOf(q) < 0)
+                    continue
+                seenFunctions[fn] = true
+                arr.push({
+                    combo: o.old_combo || "", canon: o.old_combo || "",
+                    description: o.description || "", kind: o.kind || "",
+                    arg: o.arg || "", system: false, rebindable: false,
+                    state: "unbound"
+                })
             }
         } else {
             for (let j = 0; j < backend.overrides.length; j++) {
@@ -291,18 +366,18 @@ ApplicationWindow {
         if (!hasKey(c)) {
             // Modifiers alone are not a complete combination.
             conflictLabel.text = qsTr("Add a key")
-            conflictLabel.color = "#565f89"
+            conflictLabel.color = theme.darkForeground
             conflictLabel.visible = true
             return
         }
         const hit = backend.conflictFor(c, dlgMode === "rebind" ? dlgOldCombo : "")
         if (hit) {
             conflictLabel.text = qsTr("Conflict: %1").arg(hit)
-            conflictLabel.color = "#f7768e"
+            conflictLabel.color = theme.red
             conflictLabel.visible = true
         } else {
             conflictLabel.text = qsTr("No conflict")
-            conflictLabel.color = "#9ece6a"
+            conflictLabel.color = theme.green
             conflictLabel.visible = true
         }
     }
@@ -319,7 +394,7 @@ ApplicationWindow {
 
         if (!newCombo || !hasKey(newCombo)) {
             conflictLabel.text = qsTr("Enter a combination")
-            conflictLabel.color = "#f7768e"
+            conflictLabel.color = theme.red
             conflictLabel.visible = true
             return
         }
@@ -375,7 +450,7 @@ ApplicationWindow {
                 value = (dlgActionType === "launch") ? dlgActionValue : actionValueField.text.trim()
                 if (!value) {
                     conflictLabel.text = qsTr("Enter a value")
-                    conflictLabel.color = "#f7768e"
+                    conflictLabel.color = theme.red
                     conflictLabel.visible = true
                     return
                 }
@@ -400,11 +475,22 @@ ApplicationWindow {
 
             RowLayout {
                 spacing: 12
-                Label {
-                    text: "Omakey"
-                    font.pixelSize: 22
-                    font.bold: true
-                    color: theme.accent
+                RowLayout {
+                    spacing: 6
+                    Layout.alignment: Qt.AlignVCenter
+                    Accessible.name: "Omakey"
+
+                    Label {
+                        text: "Oma"
+                        font.pixelSize: 22
+                        font.bold: true
+                        color: theme.brightForeground
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+                    KeyCap {
+                        text: "key"
+                        Layout.alignment: Qt.AlignVCenter
+                    }
                 }
                 TextField {
                     id: searchField
@@ -421,7 +507,7 @@ ApplicationWindow {
                 }
                 Label {
                     text: backend.status
-                    color: "#7a7f95"
+                    color: theme.muted
                     elide: Text.ElideMiddle
                     Layout.maximumWidth: 220
                     visible: backend.status.length > 0
@@ -446,6 +532,10 @@ ApplicationWindow {
                     onClicked: activeTab = "help"
                 }
                 Item { Layout.fillWidth: true }
+                SecondaryButton {
+                    text: qsTr("History")
+                    onClicked: historyPopup.open()
+                }
                 SecondaryButton {
                     text: qsTr("Profiles")
                     onClicked: profilesPopup.open()
@@ -473,7 +563,7 @@ ApplicationWindow {
                 Label {
                     anchors.centerIn: parent
                     text: backend.busy ? qsTr("Loading…") : qsTr("Nothing found")
-                    color: "#565f89"
+                    color: theme.darkForeground
                     visible: rows.length === 0
                 }
 
@@ -481,8 +571,8 @@ ApplicationWindow {
                     width: listView.width
                     height: 54
                     radius: Math.min(4, theme.radius)
-                    color: (index % 2 === 0) ? "#16161e" : "#111118"
-                    border.color: "#1f2335"
+                    color: (index % 2 === 0) ? theme.background : theme.darkBackground
+                    border.color: theme.selection
                     border.width: 1
 
                     RowLayout {
@@ -496,12 +586,12 @@ ApplicationWindow {
                             Layout.preferredWidth: comboLabel.implicitWidth + 24
                             Layout.minimumWidth: 90
                             radius: Math.min(4, theme.radius)
-                            color: "#24283b"
+                            color: theme.lighterBackground
                             Label {
                                 id: comboLabel
                                 anchors.centerIn: parent
-                                text: activeTab === "all" ? modelData.combo : overrideSummary(modelData.override)
-                                color: "#e0af68"
+                                text: activeTab === "all" ? (modelData.combo || "") : overrideSummary(modelData.override)
+                                color: theme.accent
                                 font.family: "monospace"
                                 font.pixelSize: 12
                             }
@@ -511,96 +601,159 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 1
                             Label {
-                                text: activeTab === "all" ? modelData.description : overrideDesc(modelData.override)
+                                text: activeTab === "all" ? (modelData.description || "") : overrideDesc(modelData.override)
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
-                                color: "#c0caf5"
+                                color: theme.brightForeground
                                 font.pixelSize: 14
                             }
                             Label {
                                 visible: activeTab === "all" && (modelData.kind === "exec" || modelData.kind === "lua")
-                                text: modelData.arg
+                                text: modelData.arg || ""
                                 elide: Text.ElideMiddle
                                 Layout.fillWidth: true
-                                color: "#565f89"
+                                color: theme.darkForeground
                                 font.pixelSize: 11
                                 font.family: "monospace"
                             }
                         }
 
+                        Rectangle {
+                            visible: modelData.state === "changed" || modelData.state === "unbound"
+                            Layout.preferredHeight: 20
+                            Layout.preferredWidth: stateLabel.implicitWidth + 14
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 10
+                            color: modelData.state === "unbound" ? theme.red : theme.accent
+                            Label {
+                                id: stateLabel
+                                anchors.centerIn: parent
+                                text: modelData.state === "unbound" ? qsTr("Unbound") : qsTr("Changed")
+                                color: modelData.state === "unbound"
+                                       ? theme.darkBackground : theme.accentForeground
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                        }
+
                         Label {
-                            visible: activeTab === "all" && modelData.system
+                            visible: activeTab === "all" && modelData.system === true && !modelData.state
                             text: qsTr("System")
-                            color: "#565f89"
+                            color: theme.darkForeground
                             font.pixelSize: 11
                         }
 
                         RowLayout {
-                            spacing: 6
+                            spacing: 2
                             visible: activeTab === "all"
-                            PrimaryButton {
-                                text: qsTr("Rebind")
-                                visible: modelData.rebindable
+                            IconButton {
+                                icon.source: "qrc:/icons/edit.svg"
+                                tip: qsTr("Rebind")
+                                visible: modelData.rebindable === true && modelData.state !== "unbound"
                                 onClicked: openRebind(modelData)
                             }
-                            SecondaryButton {
-                                text: qsTr("Unbind")
-                                visible: !modelData.system
+                            IconButton {
+                                icon.source: "qrc:/icons/unlink.svg"
+                                tip: qsTr("Unbind")
+                                visible: modelData.system !== true && modelData.state !== "unbound"
                                 onClicked: backend.saveOverride({
                                     type: "unbind",
                                     old_combo: modelData.canon,
-                                    description: modelData.description,
-                                    kind: modelData.kind,
-                                    arg: modelData.arg
+                                    description: modelData.description || "",
+                                    kind: modelData.kind || "",
+                                    arg: modelData.arg || ""
                                 }, -1)
                             }
                         }
 
                         RowLayout {
-                            spacing: 6
+                            spacing: 2
                             visible: activeTab === "changes"
-                            SecondaryButton {
-                                text: qsTr("Edit")
+                            IconButton {
+                                icon.source: "qrc:/icons/edit.svg"
+                                tip: qsTr("Edit")
                                 onClicked: openEdit(modelData.override, modelData.index)
                             }
-                            SecondaryButton {
-                                text: qsTr("Delete")
+                            IconButton {
+                                icon.source: "qrc:/icons/trash.svg"
+                                tip: qsTr("Delete")
                                 onClicked: backend.removeOverride(modelData.index)
                             }
                         }
                     }
                 }
             }
-            Label {
+            ScrollView {
+                id: helpScroll
                 visible: activeTab === "help"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                wrapMode: Text.Wrap
-                color: "#c0caf5"
-                text: qsTr("HOW TO USE OMAKEY") + "\n\n" +
-                    qsTr("All bindings") + "\n" + qsTr("Shows every active keybinding — Omarchy defaults plus your changes. Use the search field to filter. Click the pencil to rebind or Unbind to remove. Changed bindings appear under My changes.") + "\n\n" +
-                    qsTr("Rebinding a key") + "\n" + qsTr("Click the pencil on any row. Hold modifiers (Super, Shift, Ctrl, Alt) and press the final key — or type manually. Click Save and apply. Only the combination changes; the action stays the same. If the new combination is already used by another function, that function is unbound and appears under My changes. You must give it a new free combination, or the previous combination of the first function — otherwise neither function will work.") + "\n\n" +
-                    qsTr("Recording a combination") + "\n" + qsTr("While recording, global hotkeys are temporarily silenced. Hold all modifiers and press the final key. Up to 4 keys (e.g. SUPER + SHIFT + CTRL + K). You can also type manually.") + "\n\n" +
-                    qsTr("My changes") + "\n" + qsTr("Lists only your modifications — rebinds, new bindings, unbound keys. Each can be edited or removed. Editing an unbound key assigns it a new combination. Deleting restores the original Omarchy binding.") + "\n\n" +
-                    qsTr("New binding") + "\n" + qsTr("Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.") + "\n\n" +
-                    qsTr("Profiles") + "\n" + qsTr("Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.") + "\n\n" +
-                    qsTr("Reset all") + "\n" + qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") + "\n\n" +
-                    qsTr("Persistence") + "\n" + qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.")
+                clip: true
+                ScrollBar.vertical: ScrollBar {
+                    parent: helpScroll
+                    x: helpScroll.mirrored ? 0 : helpScroll.width - width
+                    y: helpScroll.topPadding
+                    height: helpScroll.availableHeight
+                    policy: helpScroll.contentHeight > helpScroll.height
+                            ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
+
+                Column {
+                    width: helpScroll.availableWidth
+                    spacing: 16
+
+                    Label {
+                        text: qsTr("HOW TO USE OMAKEY")
+                        font.pixelSize: 22
+                        font.bold: true
+                        color: theme.brightForeground
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                    }
+
+                    Repeater {
+                        model: helpSections
+                        delegate: Column {
+                            width: helpScroll.availableWidth
+                            spacing: 5
+
+                            Label {
+                                text: modelData.title
+                                font.pixelSize: 17
+                                font.bold: true
+                                color: theme.brightForeground
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                            }
+                            Label {
+                                text: modelData.body
+                                font.pixelSize: 13
+                                lineHeight: 1.3
+                                color: theme.foreground
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
     function overrideSummary(o) {
+        if (!o) return ""
         if (o.type === "unbind") return qsTr("unbound") + " " + (o.description || o.old_combo)
         return o.new_combo
     }
     function overrideActionLabel(o) {
+        if (!o) return ""
         if (o.action_type === "launch") return qsTr("Launch app")
         if (o.action_type === "cycle-profile") return qsTr("Switch profile")
         if (o.action_type === "lua") return qsTr("Custom action")
         return o.action_type || ""
     }
     function overrideDesc(o) {
+        if (!o) return ""
         if (o.type === "rebind") return qsTr("instead of %1").arg(o.old_combo) + " — " + (o.description || "")
         if (o.type === "unbind") return qsTr("Unbound:") + " " + (o.old_combo || o.description)
         return o.description || (o.action_type === "cmd" ? o.action_value : overrideActionLabel(o))
@@ -625,8 +778,8 @@ ApplicationWindow {
             width: 520
             anchors.centerIn: parent
             radius: theme.radius
-            color: "#1a1b26"
-            border.color: "#292e42"
+            color: theme.background
+            border.color: theme.selection
             border.width: 1
             height: dlgColumn.implicitHeight + 40
 
@@ -646,14 +799,14 @@ ApplicationWindow {
                 Label {
                     visible: dlgMode === "rebind" && dlgOldCombo.length > 0
                     text: qsTr("Old combination") + ":  " + dlgOldCombo
-                    color: "#a9b1d6"
+                    color: theme.foreground
                     font.family: "monospace"
                 }
 
                 Label {
                     visible: dlgMode === "rebind"
                     text: dlgKind === "lua" ? dlgArg : (dlgKind === "exec" ? dlgArg : qsTr("Custom action"))
-                    color: "#565f89"
+                    color: theme.darkForeground
                     font.family: "monospace"
                     elide: Text.ElideMiddle
                     Layout.fillWidth: true
@@ -671,7 +824,7 @@ ApplicationWindow {
                 Label {
                     text: qsTr("New combination")
                     font.pixelSize: 12
-                    color: "#565f89"
+                    color: theme.darkForeground
                 }
 
                 Rectangle {
@@ -679,8 +832,8 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 46
                     radius: Math.min(4, theme.radius)
-                    color: "#111118"
-                    border.color: recorder.activeFocus ? theme.accent : "#292e42"
+                    color: theme.darkBackground
+                    border.color: recorder.activeFocus ? theme.accent : theme.selection
                     border.width: 2
                     activeFocusOnTab: true
 
@@ -701,7 +854,7 @@ ApplicationWindow {
                     Label {
                         anchors.centerIn: parent
                         text: recorderCombo.length ? recorderCombo : qsTr("Hold modifiers and press a key")
-                        color: recorderCombo.length ? "#e0af68" : "#565f89"
+                        color: recorderCombo.length ? theme.accent : theme.darkForeground
                         font.family: recorderCombo.length ? "monospace" : ""
                     }
 
@@ -819,15 +972,15 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.preferredHeight: 36
                             radius: Math.min(4, theme.radius)
-                            color: "#24283b"
-                            border.color: "#292e42"
+                            color: theme.lighterBackground
+                            border.color: theme.selection
                             border.width: 1
                             Label {
                                 anchors.centerIn: parent
                                 text: selectedAppName
                                 elide: Text.ElideRight
                                 width: parent.width - 36
-                                color: "#c0caf5"
+                                color: theme.brightForeground
                                 font.pixelSize: 14
                             }
                             Label {
@@ -835,7 +988,7 @@ ApplicationWindow {
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "✕"
-                                color: clearMouse.containsMouse ? "#f7768e" : "#565f89"
+                                color: clearMouse.containsMouse ? theme.red : theme.darkForeground
                                 font.pixelSize: 14
                                 MouseArea {
                                     id: clearMouse
@@ -877,8 +1030,8 @@ ApplicationWindow {
                                 width: appSuggest.width
                                 height: 40
                                 radius: Math.min(4, theme.radius)
-                                color: appMouse.containsMouse ? "#24283b" : "#111118"
-                                border.color: "#1f2335"
+                                color: appMouse.containsMouse ? theme.lighterBackground : theme.darkBackground
+                                border.color: theme.selection
                                 border.width: 1
                                 RowLayout {
                                     anchors.fill: parent
@@ -889,12 +1042,12 @@ ApplicationWindow {
                                         text: modelData.name
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
-                                        color: "#c0caf5"
+                                        color: theme.brightForeground
                                     }
                                     Label {
                                         visible: modelData.boundCombo.length > 0
                                         text: modelData.boundCombo
-                                        color: "#565f89"
+                                        color: theme.darkForeground
                                         font.family: "monospace"
                                         font.pixelSize: 10
                                     }
@@ -930,6 +1083,107 @@ ApplicationWindow {
                         onClicked: saveDialog()
                     }
                 }
+            }
+        }
+    }
+
+    // ---- history ---------------------------------------------------------
+    // Every save, profile switch and restore keeps the state it replaced, so a
+    // wrong click is recoverable without hand-editing the files.
+    Popup {
+        id: historyPopup
+        x: (win.width - width) / 2
+        y: (win.height - height) / 2
+        modal: true
+        padding: 20
+        width: 480
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        function whenLabel(ms) {
+            const d = new Date(Number(ms))
+            if (isNaN(d.getTime()))
+                return ""
+            return Qt.formatDateTime(d, "dd MMM yyyy, HH:mm:ss")
+        }
+
+        ColumnLayout {
+            width: historyPopup.availableWidth
+            spacing: 12
+
+            Label { text: qsTr("History"); font.pixelSize: 17; font.bold: true }
+            Label {
+                text: qsTr("The last 20 saved states, newest first. Restoring one applies it as a normal change, so it can be undone too.")
+                color: theme.darkForeground
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+
+            ListView {
+                id: historyList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(300, Math.max(1, backend.backups.length) * 44 + 4)
+                clip: true
+                model: backend.backups
+                spacing: 2
+                ScrollBar.vertical: ScrollBar {}
+
+                Label {
+                    anchors.centerIn: parent
+                    text: qsTr("No saved states yet")
+                    color: theme.darkForeground
+                    visible: backend.backups.length === 0
+                }
+
+                delegate: Rectangle {
+                    width: historyList.width
+                    height: 44
+                    radius: Math.min(4, theme.radius)
+                    color: theme.darkBackground
+                    border.color: theme.selection
+                    border.width: 1
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 8
+                        spacing: 8
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Label {
+                                text: historyPopup.whenLabel(modelData.when)
+                                color: theme.brightForeground
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                text: modelData.count === 0
+                                      ? qsTr("No changes")
+                                      : qsTr("%n changes", "", modelData.count)
+                                color: theme.darkForeground
+                                font.pixelSize: 11
+                            }
+                        }
+                        SecondaryButton {
+                            text: qsTr("Restore")
+                            onClicked: {
+                                // restoreBackup() synchronously emits backupsChanged,
+                                // which resets the ListView and destroys this delegate.
+                                // Close first and keep the id in a local, or the next
+                                // statement resolves ids through a dead context.
+                                const id = modelData.id
+                                historyPopup.close()
+                                backend.restoreBackup(id)
+                            }
+                        }
+                    }
+                }
+            }
+
+            SecondaryButton {
+                text: qsTr("Close")
+                Layout.alignment: Qt.AlignRight
+                onClicked: historyPopup.close()
             }
         }
     }
@@ -986,9 +1240,9 @@ ApplicationWindow {
                     selectByMouse: true
                 }
                 PrimaryButton {
-                    text: qsTr("Save current")
+                    text: qsTr("New profile")
                     enabled: profileNameField.text.trim().length > 0
-                    onClicked: { backend.saveProfile(profileNameField.text.trim()); profileNameField.text = "" }
+                    onClicked: { backend.createProfile(profileNameField.text.trim()); profileNameField.text = "" }
                 }
             }
 
@@ -1005,8 +1259,8 @@ ApplicationWindow {
                     width: profilesList.width
                     height: 44
                     radius: Math.min(4, theme.radius)
-                    color: modelData.active ? "#30354f" : "#111118"
-                    border.color: "#1f2335"
+                    color: modelData.active ? theme.lighterBackground : theme.darkBackground
+                    border.color: theme.selection
                     border.width: 1
                     RowLayout {
                         anchors.fill: parent
@@ -1017,11 +1271,11 @@ ApplicationWindow {
                             text: modelData.name === "Default" ? qsTr("Default") : modelData.name
                             Layout.fillWidth: true
                             elide: Text.ElideRight
-                            color: "#c0caf5"
+                            color: theme.brightForeground
                         }
                         Label {
                             text: qsTr("%n bindings", "", modelData.count)
-                            color: "#565f89"
+                            color: theme.darkForeground
                             font.pixelSize: 11
                             Layout.preferredWidth: 72
                             horizontalAlignment: Text.AlignRight
@@ -1033,7 +1287,7 @@ ApplicationWindow {
                             opacity: upMouse.containsMouse ? 1.0 : 0.4
                             Label {
                                 anchors.centerIn: parent
-                                text: "▲"; color: "#7a7f95"; font.pixelSize: 12
+                                text: "▲"; color: theme.muted; font.pixelSize: 12
                             }
                             ToolTip.visible: upMouse.containsMouse
                             ToolTip.text: qsTr("Move up")
@@ -1052,7 +1306,7 @@ ApplicationWindow {
                             opacity: downMouse.containsMouse ? 1.0 : 0.4
                             Label {
                                 anchors.centerIn: parent
-                                text: "▼"; color: "#7a7f95"; font.pixelSize: 12
+                                text: "▼"; color: theme.muted; font.pixelSize: 12
                             }
                             ToolTip.visible: downMouse.containsMouse
                             ToolTip.text: qsTr("Move down")
@@ -1112,10 +1366,92 @@ ApplicationWindow {
                 }
             }
 
+            // Moving a whole set of profiles between machines, or keeping a
+            // copy before experimenting, without touching the state directory.
+            Label {
+                text: qsTr("Share or back up every profile as one file")
+                color: theme.darkForeground
+                font.pixelSize: 11
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                TextField {
+                    id: profilesPathField
+                    Layout.fillWidth: true
+                    selectByMouse: true
+                    placeholderText: qsTr("File path")
+                    Component.onCompleted: text = backend.defaultProfilesPath()
+                }
+                SecondaryButton {
+                    text: qsTr("Export")
+                    onClicked: backend.exportProfiles(profilesPathField.text)
+                }
+                PrimaryButton {
+                    text: qsTr("Import")
+                    onClicked: {
+                        importConfirm.path = profilesPathField.text
+                        importConfirm.open()
+                    }
+                }
+            }
+
             SecondaryButton {
                 text: qsTr("Close")
                 Layout.alignment: Qt.AlignRight
                 onClicked: profilesPopup.close()
+            }
+        }
+    }
+
+    // ---- import confirmation ----------------------------------------------
+    // Import replaces every profile and may carry Lua actions, which Hyprland
+    // executes. The checkbox is the explicit trust decision; the safe path
+    // refuses Lua and leaves the current profiles untouched.
+    Popup {
+        id: importConfirm
+        property string path: ""
+        x: (win.width - width) / 2
+        y: (win.height - height) / 2
+        modal: true
+        padding: 20
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        onOpened: allowLua.checked = false
+
+        ColumnLayout {
+            spacing: 12
+            Label {
+                text: qsTr("Replace every profile with the file \"%1\"? The current profiles are backed up next to profiles.json.").arg(importConfirm.path)
+                Layout.maximumWidth: 340
+                wrapMode: Text.Wrap
+            }
+            CheckBox {
+                id: allowLua
+                text: qsTr("Allow Lua actions from this file")
+            }
+            Label {
+                text: qsTr("Lua actions run with your permissions. Only allow them for a file you trust.")
+                color: theme.darkForeground
+                font.pixelSize: 11
+                Layout.maximumWidth: 340
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                SecondaryButton { text: qsTr("Cancel"); onClicked: importConfirm.close() }
+                PrimaryButton {
+                    text: qsTr("Import")
+                    onClicked: {
+                        const path = importConfirm.path
+                        const trusted = allowLua.checked
+                        importConfirm.close()
+                        profilesPopup.close()
+                        if (trusted)
+                            backend.importProfilesTrusted(path)
+                        else
+                            backend.importProfiles(path)
+                    }
+                }
             }
         }
     }

@@ -13,7 +13,7 @@ Button {
     contentItem: Label {
         text: btn.text
         font: btn.font
-        color: theme.accentForeground
+        color: btn.enabled ? theme.accentForeground : theme.darkForeground
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -26,6 +26,6 @@ Button {
         color: btn.enabled
             ? (btn.down ? Qt.darker(theme.accent, 1.15)
                         : (btn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent))
-            : "#3a3d4f"
+            : theme.darkBackground
     }
 }

@@ -1,5 +1,5 @@
 pkgname=omakey
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Rebind Omarchy and Hyprland keybindings without conflicts'
 arch=('x86_64' 'aarch64')
@@ -7,6 +7,7 @@ license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'hyprland' 'omarchy' 'libnotify')
 makedepends=('gcc' 'make')
 source=()
+install=omakey.install
 sha256sums=()
 
 build() {

@@ -1,0 +1,25 @@
+pre_remove() {
+  # Omarchy removes packages with `sudo pacman -Rns`, so the invoking user is
+  # still available while the binary exists. Clean that user's omakey data
+  # before pacman deletes /usr/bin/omakey; exported profile files live outside
+  # the state directory and are kept.
+  local user="${SUDO_USER:-}"
+  if [ -z "$user" ] || [ "$user" = "root" ]; then
+    echo "Omakey: no invoking user; run 'omakey --uninstall' before removing to clean user data."
+    return 0
+  fi
+
+  local home
+  home="$(getent passwd "$user" | cut -d: -f6)"
+  if [ -z "$home" ] || [ ! -x /usr/bin/omakey ]; then
+    return 0
+  fi
+
+  if ! runuser -u "$user" -- env HOME="$home" QT_QPA_PLATFORM=offscreen /usr/bin/omakey --uninstall; then
+    echo "Omakey: automatic cleanup failed; install the package again and run 'omakey --uninstall'."
+  fi
+}
+
+post_remove() {
+  echo "Omakey: removed. Profile files exported outside ~/.local/state/omakey were left untouched."
+}

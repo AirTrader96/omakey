@@ -43,8 +43,8 @@ dependencies.
 
 ### Rebind
 
-Press *Rebind* on a row, then either click the recorder and press the new
-combination, or type it (`SUPER + SHIFT + K`). A red label appears the moment
+Press the pencil icon (tooltip *Rebind*) on a row, then either click the
+recorder and press the new combination, or type it (`SUPER + SHIFT + K`). A red label appears the moment
 the combination is already taken. If you take a combination that belongs to
 another function, that function is unbound and appears under *My changes* so
 you can give it a new free combination.
@@ -64,27 +64,68 @@ you can give it a new free combination.
 
 ### Unbind
 
-Press *Unbind* on a binding to free its combination. The unbound function then
+Press the broken-chain icon (tooltip *Unbind*) on a binding to free its combination. The unbound function then
 appears under *My changes* so you can give it a new combination (or delete the
 entry to restore the original).
 
 ### My changes
 
-Lists what omakey added, so you can edit or delete it, or *Reset all* to
-restore the defaults.
+Lists what omakey added. The pencil icon edits an entry and the trash icon
+deletes it; both show a tooltip on hover. Editing an unbound key assigns it a
+new combination, deleting the entry restores the original binding. *Reset all*
+restores the defaults.
 
 ### Profiles
 
 Profiles keep separate sets of changes and let you switch between them:
 
-- **Save current** stores the current changes under a name.
+- **New profile** creates an empty profile, so it starts from Omarchy defaults instead of copying the profile in use; the previous profile keeps its changes.
 - **Activate** switches to a saved profile.
 - The arrow buttons reorder profiles.
 - The *Default* profile is always present and cannot be deleted.
 - A *Switch profile* binding cycles through every profile in a loop, so one
   hotkey can rotate between your setups.
+- *Export* and *Import* move every profile as one JSON file, for a backup or
+  another machine. Import asks for confirmation before replacing the current
+  profiles and keeps a backup of `profiles.json`. Leave the *Allow Lua actions*
+  checkbox off for files you did not create: Lua actions run with your
+  permissions.
+
+### History
+
+Every save, profile switch and restore keeps the state it replaced. *History*
+lists the last 20 states, newest first. *Restore* applies one as a normal
+change, so it can be undone the same way.
+
+### Themed icon
+
+Omakey ships an Omarchy 4.6 icon template. On startup it adds a user overlay
+`~/.config/omarchy/icons/<set>/omakey.svg.tpl` for every non-*Original* icon
+set and asks Omarchy to redraw the icons, so the launcher and window icon
+follow the current theme. Switching to *Original* keeps the packaged icon, and
+the template is never written into `/usr/share/omarchy`.
 
 System keys (media keys, mouse and lid-switch binds) are shown read-only.
+
+## Uninstalling
+
+Close Omakey first, then run the uninstall helper before removing the package:
+
+```bash
+omakey --uninstall
+sudo pacman -R omakey
+```
+
+`omakey --uninstall` removes the managed block from `bindings.lua` (restoring
+Omarchy's defaults), all omakey state (profiles, changes, history, snapshots),
+the timestamped backups, and the themed icon overlay. Profile files you
+exported elsewhere are left untouched. Package removal then deletes the binary,
+the desktop entry and the packaged icon.
+
+Removing the package from Omarchy's package menu runs the same cleanup
+automatically: a pre-remove script invokes `omakey --uninstall` for the user who
+started the removal before pacman deletes the binary. The manual command above
+is still the safe path when removing with pacman directly or from a root shell.
 
 ## How it writes
 
@@ -105,7 +146,10 @@ write, and rolls back on any validation error.
 ```sh
 bin/build   # build into build/omakey
 bin/test    # run the offscreen Qt tests
+bin/smoke   # load the QML offscreen and fail on any warning
 ```
 
 The backend's normalization, record parsing and Lua generation are pure and
 unit-tested; the write/rollback path is exercised against a fake `hyprctl`.
+`bin/smoke` catches QML syntax and binding errors, which a C++ build cannot: a
+broken `.qml` compiles fine and only fails when the window opens.

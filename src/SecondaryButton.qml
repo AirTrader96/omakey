@@ -13,8 +13,11 @@ Button {
         implicitWidth: 64
         implicitHeight: 36
         radius: Math.min(4, theme.radius)
-        color: btn.enabled ? (btn.down || btn.hovered ? "#30354f" : "#24283b") : "#1a1b26"
-        border.color: btn.enabled ? "#414868" : "#2b2e42"
+        color: btn.enabled
+            ? (btn.down ? Qt.darker(theme.lighterBackground, 1.2)
+                        : (btn.hovered ? Qt.lighter(theme.lighterBackground, 1.15) : theme.lighterBackground))
+            : theme.background
+        border.color: theme.selection
         border.width: 1
     }
 }

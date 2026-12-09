@@ -11,6 +11,64 @@
 #include <QStandardPaths>
 #include <cmath>
 
+namespace {
+
+// Omarchy's default palette (Tokyo Night), used whenever a theme does not
+// define a key or no theme is installed at all. Keeping the app readable on a
+// bare system matters more than matching a theme that is not there.
+const QHash<QString, QString> &fallbacks() {
+    static const QHash<QString, QString> defaults{
+        {"accent", "#FFD60A"},
+        {"darker_background", "#0e0e14"},
+        {"dark_background", "#13141c"},
+        {"background", "#1a1b26"},
+        {"lighter_background", "#24283b"},
+        {"dark_foreground", "#565f89"},
+        {"foreground", "#a9b1d6"},
+        {"light_foreground", "#b4bee6"},
+        {"bright_foreground", "#c0caf5"},
+        {"selection", "#292e42"},
+        {"muted", "#414868"},
+        {"red", "#f7768e"},
+        {"orange", "#eb927b"},
+        {"yellow", "#e0af68"},
+        {"green", "#9ece6a"},
+        {"cyan", "#449dab"},
+        {"blue", "#7aa2f7"},
+        {"magenta", "#ad8ee6"},
+    };
+    return defaults;
+}
+
+// Every `key = "#rrggbb"` line of a colors.toml, in one pass. Themes carry
+// dozens of keys and only a few matter here, so an unknown key is simply
+// ignored rather than treated as an error.
+QHash<QString, QString> readPalette(const QString &path) {
+    QHash<QString, QString> palette;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return palette;
+    static const QRegularExpression line(
+        R"re(^\s*([a-z_]+)\s*=\s*["'](#[0-9a-fA-F]{6})["'])re",
+        QRegularExpression::MultilineOption);
+    // `mode = "light"|"dark"` is the one non-colour key the app needs: it
+    // decides the widget style, not just a colour.
+    static const QRegularExpression modeLine(R"re(^\s*mode\s*=\s*["'](light|dark)["'])re",
+                                             QRegularExpression::MultilineOption);
+    const QString text = QString::fromUtf8(file.readAll());
+    auto it = line.globalMatch(text);
+    while (it.hasNext()) {
+        const auto match = it.next();
+        palette.insert(match.captured(1), match.captured(2));
+    }
+    const auto mode = modeLine.match(text);
+    if (mode.hasMatch())
+        palette.insert("mode", mode.captured(1));
+    return palette;
+}
+
+} // namespace
+
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl)
     : QObject(parent),
       m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
@@ -61,21 +119,30 @@ void Theme::refreshRounding() {
     m_roundingTimeout.start();
 }
 
-QString Theme::readAccent(const QString &path) {
-    QFile file(path);
-    if (file.open(QIODevice::ReadOnly)) {
-        const QRegularExpression expression(R"re(^\s*accent\s*=\s*["'](#[0-9a-fA-F]{6})["'])re",
-                                            QRegularExpression::MultilineOption);
-        const auto match = expression.match(QString::fromUtf8(file.readAll()));
-        if (match.hasMatch())
-            return match.captured(1);
-    }
-    return "#FFD60A";
+QString Theme::readColor(const QString &path, const QString &key) {
+    const QHash<QString, QString> palette = readPalette(path);
+    const QString value = palette.value(key);
+    return value.isEmpty() ? defaultColor(key) : value;
+}
+
+QString Theme::defaultColor(const QString &key) {
+    return fallbacks().value(key);
+}
+
+QString Theme::color(const QString &key) const {
+    const QString value = m_colors.value(key);
+    return value.isEmpty() ? fallbacks().value(key) : value;
+}
+
+// A theme says which side it is on; anything without a mode reads as dark,
+// which is Omarchy's default and what the fallback palette is.
+bool Theme::isDark() const {
+    return m_colors.value("mode", "dark") != "light";
 }
 
 // Black or white, whichever reads on the accent (WCAG relative luminance).
 QString Theme::accentForeground() const {
-    const QColor c(m_accent);
+    const QColor c(accent());
     auto linear = [](double v) { return v <= .04045 ? v / 12.92 : std::pow((v + .055) / 1.055, 2.4); };
     const double luminance = .2126 * linear(c.redF()) + .7152 * linear(c.greenF()) + .0722 * linear(c.blueF());
     return luminance > .179 ? "black" : "white";
@@ -100,9 +167,9 @@ void Theme::reload() {
         if (QFileInfo::exists(path))
             m_watcher.addPath(path);
 
-    const auto accent = readAccent(m_directory + "/theme/colors.toml");
-    if (accent != m_accent) {
-        m_accent = accent;
+    const auto palette = readPalette(m_directory + "/theme/colors.toml");
+    if (palette != m_colors) {
+        m_colors = palette;
         emit changed();
     }
 }
