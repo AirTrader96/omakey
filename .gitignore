@@ -4,3 +4,6 @@
 *.pkg.tar.*
 /legacy/
 .obsidian/
+
+# Personal release guide; keep it out of the public repository.
+GUIDE-github.md
