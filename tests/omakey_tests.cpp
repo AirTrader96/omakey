@@ -98,6 +98,58 @@ private slots:
         QVERIFY(!third.value("rebindable").toBool());
     }
 
+    // A chain of reassignments is written free-first, bind-second. Ordering the
+    // two kinds entry by entry broke it: the hl.unbind of the function whose
+    // combo had just been taken came after the o.rebind that took it, and
+    // removed the binding again — every function past the first stopped working.
+    void generateBlockFreesEveryComboBeforeClaimingAny()
+    {
+        auto rebind = [](const QString &from, const QString &to, const QString &who) {
+            QVariantMap e;
+            e.insert("type", "rebind");
+            e.insert("old_combo", from);
+            e.insert("new_combo", to);
+            e.insert("description", who);
+            e.insert("kind", "exec");
+            e.insert("arg", "true");
+            return e;
+        };
+        auto unbind = [](const QString &combo) {
+            QVariantMap e;
+            e.insert("type", "unbind");
+            e.insert("old_combo", combo);
+            return e;
+        };
+
+        // A takes B's combo, B takes C's, C is left unbound — the shape the UI
+        // produces when each step is edited in turn.
+        QVariantList overrides;
+        overrides << rebind("SUPER + K", "SUPER + SPACE", "A");
+        overrides << unbind("SUPER + SPACE");
+        overrides << rebind("", "SUPER + ALT + 9", "B");
+        overrides << unbind("SUPER + ALT + 9");
+        overrides << rebind("", "SUPER + ALT + 0", "C");
+
+        const QString block = Backend::generateBlock(overrides);
+        const QStringList lines = block.split('\n');
+
+        int lastFree = -1;
+        int firstBind = lines.size();
+        for (int i = 0; i < lines.size(); ++i) {
+            if (lines[i].startsWith("hl.unbind("))
+                lastFree = i;
+            else if ((lines[i].startsWith("o.bind(") || lines[i].startsWith("o.rebind(")) && i < firstBind)
+                firstBind = i;
+        }
+        QVERIFY(lastFree >= 0);
+        QVERIFY2(lastFree < firstBind, "every hl.unbind must come before every o.bind/o.rebind");
+
+        // And each entry still carries its own action.
+        QVERIFY(block.contains("o.rebind(\"SUPER + SPACE\", \"A\""));
+        QVERIFY(block.contains("o.rebind(\"SUPER + ALT + 9\", \"B\""));
+        QVERIFY(block.contains("o.rebind(\"SUPER + ALT + 0\", \"C\""));
+    }
+
     void generateBlockWritesRebindAddAndUnbind()
     {
         QVariantList overrides;
@@ -448,6 +500,91 @@ private slots:
     // Deleting the active profile has to fall back to another one and apply it:
     // a profile left "active" in name only shows no check mark and keeps
     // bindings that belong to the profile the user just deleted.
+    // Dropping a change cannot restore a function whose combination another
+    // change now claims; it has to stay listed as unbound rather than vanish.
+    void removingAnEntryKeepsTheFunctionListedWhenItsComboIsStillTaken()
+    {
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        QVERIFY(QDir().mkpath(bin));
+        QVERIFY(QDir().mkpath(home));
+
+        QFile hyprctl(bin + "/hyprctl");
+        QVERIFY(hyprctl.open(QIODevice::WriteOnly));
+        hyprctl.write("#!/bin/sh\n"
+                      "case \"$1\" in\n"
+                      "  reload) echo ok ;;\n"
+                      "  configerrors) cat \"" + dir.filePath("configerrors.txt").toUtf8() + "\" 2>/dev/null ;;\n"
+                      "esac\n");
+        hyprctl.close();
+        QFile::setPermissions(bin + "/hyprctl", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile omarchy(bin + "/omarchy");
+        QVERIFY(omarchy.open(QIODevice::WriteOnly));
+        omarchy.write("#!/bin/sh\nexit 0\n");
+        omarchy.close();
+        QFile::setPermissions(bin + "/omarchy", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile cf(dir.filePath("configerrors.txt"));
+        QVERIFY(cf.open(QIODevice::WriteOnly));
+        cf.write("");
+        cf.close();
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        const QByteArray oldPath = qgetenv("PATH");
+        const QByteArray oldHome = qgetenv("HOME");
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        Backend backend(bindings, state);
+
+        QVariantMap rebind;               // A moves onto B's combination
+        rebind.insert("type", "rebind");
+        rebind.insert("old_combo", "SUPER + K");
+        rebind.insert("new_combo", "SUPER + SPACE");
+        rebind.insert("description", "A");
+        rebind.insert("kind", "exec");
+        rebind.insert("arg", "a");
+
+        QVariantMap unbound;              // B is left without its combination
+        unbound.insert("type", "unbind");
+        unbound.insert("old_combo", "SUPER + SPACE");
+        unbound.insert("description", "B");
+        unbound.insert("kind", "exec");
+        unbound.insert("arg", "b");
+
+        backend.saveOverridePair(unbound, rebind, -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QCOMPARE(backend.overrides().size(), 2);
+
+        // Removing B's unbound entry must not make B disappear: A still holds
+        // its combination, so B stays recorded as unbound.
+        int unbindIndex = -1;
+        for (int i = 0; i < backend.overrides().size(); ++i)
+            if (backend.overrides()[i].toMap().value("type").toString() == "unbind")
+                unbindIndex = i;
+        QVERIFY(unbindIndex >= 0);
+
+        backend.removeOverride(unbindIndex);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+
+        QCOMPARE(backend.overrides().size(), 2);
+        bool stillUnbound = false;
+        for (const QVariant &v : backend.overrides())
+            if (v.toMap().value("type").toString() == "unbind" &&
+                v.toMap().value("old_combo").toString() == "SUPER + SPACE")
+                stillUnbound = true;
+        QVERIFY(stillUnbound);
+
+        qputenv("PATH", oldPath);
+        qputenv("HOME", oldHome);
+    }
+
     void deletingActiveProfileFallsBack()
     {
         QTemporaryDir dir;

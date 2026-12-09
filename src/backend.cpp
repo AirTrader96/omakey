@@ -988,6 +988,16 @@ QString Backend::generateBlock(const QVariantList &overrides) {
     lines << "hl.define_submap(\"omakey_recording\", function()";
     lines << "  hl.bind(\"SUPER + SHIFT + CTRL + ALT + F12\", hl.dsp.submap(\"reset\"))";
     lines << "end)";
+
+    // Every combination is freed before any is claimed. Ordering the two kinds
+    // together would break a chain of reassignments: freeing a function whose
+    // combo another entry just took (A takes B's, B takes C's) comes later in
+    // the list, and an hl.unbind after the o.rebind that claimed the combo
+    // removes the binding again. Freeing first makes any chain safe, and an
+    // o.rebind already unbinds its own key, so the frees cannot undo a claim.
+    QStringList frees;
+    QStringList binds;
+
     for (const QVariant &v : overrides) {
         const QVariantMap o = v.toMap();
         const QString type = o.value("type").toString();
@@ -999,15 +1009,15 @@ QString Backend::generateBlock(const QVariantList &overrides) {
             const QString kind = o.value("kind").toString();
             const QString arg = o.value("arg").toString().trimmed();
             if (!oldCombo.isEmpty())
-                lines << "hl.unbind(\"" + luaString(comboToXkb(oldCombo)) + "\")";
+                frees << "hl.unbind(\"" + luaString(comboToXkb(oldCombo)) + "\")";
             if (newCombo.isEmpty())
                 continue;
             const QString combo = luaString(comboToXkb(newCombo));
             const QString desc = description.isEmpty() ? "nil" : "\"" + luaString(description) + "\"";
             if (kind == "lua" && !arg.isEmpty())
-                lines << "o.rebind(\"" + combo + "\", " + desc + ", " + arg + ")";
+                binds << "o.rebind(\"" + combo + "\", " + desc + ", " + arg + ")";
             else if (!arg.isEmpty())
-                lines << "o.rebind(\"" + combo + "\", " + desc + ", \"" + luaString(arg) + "\")";
+                binds << "o.rebind(\"" + combo + "\", " + desc + ", \"" + luaString(arg) + "\")";
             // else: no known action to recreate — only the hl.unbind above runs.
         } else if (type == "add") {
             const QString newCombo = o.value("new_combo").toString().trimmed();
@@ -1019,19 +1029,22 @@ QString Backend::generateBlock(const QVariantList &overrides) {
             const QString combo = luaString(comboToXkb(newCombo));
             const QString desc = description.isEmpty() ? "nil" : "\"" + luaString(description) + "\"";
             if (actionType == "launch")
-                lines << "o.bind(\"" + combo + "\", " + desc + ", { launch = \"" + luaString(value) + "\" })";
+                binds << "o.bind(\"" + combo + "\", " + desc + ", { launch = \"" + luaString(value) + "\" })";
             else if (actionType == "cycle-profile")
-                lines << "o.bind(\"" + combo + "\", " + desc + ", \"omakey --cycle-profile\")";
+                binds << "o.bind(\"" + combo + "\", " + desc + ", \"omakey --cycle-profile\")";
             else if (actionType == "lua")
-                lines << "o.bind(\"" + combo + "\", " + desc + ", " + value + ")";
+                binds << "o.bind(\"" + combo + "\", " + desc + ", " + value + ")";
             else
-                lines << "o.bind(\"" + combo + "\", " + desc + ", \"" + luaString(value) + "\")";
+                binds << "o.bind(\"" + combo + "\", " + desc + ", \"" + luaString(value) + "\")";
         } else if (type == "unbind") {
             const QString oldCombo = o.value("old_combo").toString().trimmed();
             if (!oldCombo.isEmpty())
-                lines << "hl.unbind(\"" + luaString(comboToXkb(oldCombo)) + "\")";
+                frees << "hl.unbind(\"" + luaString(comboToXkb(oldCombo)) + "\")";
         }
     }
+
+    lines << frees;
+    lines << binds;
     lines << "-- omakey:end";
     return lines.join('\n') + '\n';
 }
@@ -1411,7 +1424,29 @@ void Backend::saveOverridePair(const QVariantMap &unbind, const QVariantMap &ent
 void Backend::removeOverride(int index) {
     if (index < 0 || index >= m_overrides.size())
         return;
+    const QVariantMap removed = m_overrides[index].toMap();
     m_overrides.removeAt(index);
+
+    // Dropping a change normally restores the function's original binding. That
+    // is impossible when another change claims its combination, so the function
+    // would be silently dead with nothing in the list to explain it. Keep it as
+    // unbound instead, which is what it really is.
+    const QString original = normalizeCombo(removed.value("old_combo").toString());
+    if (!original.isEmpty() && removed.value("action_type").toString() != "launch" &&
+        removed.value("type").toString() != "add") {
+        for (const QVariant &v : m_overrides) {
+            if (normalizeCombo(v.toMap().value("new_combo").toString()) != original)
+                continue;
+            QVariantMap keep;
+            keep.insert("type", "unbind");
+            keep.insert("old_combo", removed.value("old_combo"));
+            keep.insert("description", removed.value("description"));
+            keep.insert("kind", removed.value("kind"));
+            keep.insert("arg", removed.value("arg"));
+            m_overrides.append(keep);
+            break;
+        }
+    }
     commit();
 }
 
