@@ -445,6 +445,88 @@ private slots:
         qputenv("HOME", oldHome);
     }
 
+    // Deleting the active profile has to fall back to another one and apply it:
+    // a profile left "active" in name only shows no check mark and keeps
+    // bindings that belong to the profile the user just deleted.
+    void deletingActiveProfileFallsBack()
+    {
+        QTemporaryDir dir;
+        const QString bin = dir.filePath("bin");
+        const QString home = dir.filePath("home");
+        QVERIFY(QDir().mkpath(bin));
+        QVERIFY(QDir().mkpath(home));
+
+        QFile hyprctl(bin + "/hyprctl");
+        QVERIFY(hyprctl.open(QIODevice::WriteOnly));
+        hyprctl.write("#!/bin/sh\n"
+                      "case \"$1\" in\n"
+                      "  reload) echo ok ;;\n"
+                      "  configerrors) cat \"" + dir.filePath("configerrors.txt").toUtf8() + "\" 2>/dev/null ;;\n"
+                      "esac\n");
+        hyprctl.close();
+        QFile::setPermissions(bin + "/hyprctl", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile omarchy(bin + "/omarchy");
+        QVERIFY(omarchy.open(QIODevice::WriteOnly));
+        omarchy.write("#!/bin/sh\nexit 0\n");
+        omarchy.close();
+        QFile::setPermissions(bin + "/omarchy", QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+
+        QFile cf(dir.filePath("configerrors.txt"));
+        QVERIFY(cf.open(QIODevice::WriteOnly));
+        cf.write("");
+        cf.close();
+
+        const QString bindings = home + "/.config/hypr/bindings.lua";
+        const QString state = home + "/.local/state/omakey/overrides.json";
+        QDir().mkpath(QFileInfo(bindings).absolutePath());
+        write(bindings, "-- existing user content\n");
+
+        const QByteArray oldPath = qgetenv("PATH");
+        const QByteArray oldHome = qgetenv("HOME");
+        qputenv("PATH", (bin + ":/usr/bin:/bin").toUtf8());
+        qputenv("HOME", home.toUtf8());
+
+        auto addBinding = [](const QString &combo) {
+            QVariantMap e;
+            e.insert("type", "add");
+            e.insert("new_combo", combo);
+            e.insert("description", "Test");
+            e.insert("action_type", "cmd");
+            e.insert("action_value", "true");
+            return e;
+        };
+
+        Backend backend(bindings, state);
+        backend.ensureDefaultProfile();
+
+        backend.saveOverride(addBinding("SUPER + 1"), -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QCOMPARE(backend.overrides().size(), 1);
+
+        // A second profile, then one more change that only it carries.
+        backend.saveProfile("Custom");
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        backend.saveOverride(addBinding("SUPER + 2"), -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+        QCOMPARE(backend.overrides().size(), 2);
+        QCOMPARE(backend.activeProfile(), QString("Custom"));
+
+        backend.deleteProfile("Custom");
+        QTRY_VERIFY_WITH_TIMEOUT(!backend.busy(), 5000);
+
+        // Back to the profile that was above it, with its bindings live.
+        QCOMPARE(backend.activeProfile(), QString("Default"));
+        QCOMPARE(backend.overrides().size(), 1);
+
+        // Default is the one that cannot be deleted.
+        backend.deleteProfile("Default");
+        QCOMPARE(backend.activeProfile(), QString("Default"));
+
+        qputenv("PATH", oldPath);
+        qputenv("HOME", oldHome);
+    }
+
     void profileSyncsOverridesToActiveProfile()
     {
         QTemporaryDir dir;

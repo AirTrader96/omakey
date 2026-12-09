@@ -692,16 +692,47 @@ void Backend::loadProfile(const QString &name) {
 }
 
 void Backend::deleteProfile(const QString &name) {
+    int index = -1;
     for (int i = 0; i < m_profiles.size(); ++i) {
         if (m_profiles[i].toMap().value("name").toString() == name) {
-            m_profiles.removeAt(i);
-            if (m_activeProfile == name)
-                m_activeProfile.clear();
-            writeProfiles();
-            emit profilesChanged();
-            return;
+            index = i;
+            break;
         }
     }
+    if (index < 0)
+        return;
+    // The baseline profile is what everything else can fall back to.
+    if (name == "Default")
+        return;
+
+    const bool wasActive = (m_activeProfile == name);
+    m_profiles.removeAt(index);
+
+    if (!wasActive) {
+        writeProfiles();
+        emit profilesChanged();
+        return;
+    }
+
+    // The active profile is going away, so its configuration must stop being
+    // the live one: fall back to the profile above it (or the one that took its
+    // place) and actually apply it, so the check mark and Hyprland agree. A
+    // profile left "active" in name only would show no check mark at all and
+    // keep bindings that belong to a profile the user just deleted.
+    if (m_profiles.isEmpty()) {
+        m_activeProfile.clear();
+        writeProfiles();
+        emit profilesChanged();
+        // Keep the current bindings as the new baseline rather than leaving the
+        // app with no profile at all.
+        ensureDefaultProfile();
+        return;
+    }
+
+    const int fallbackIndex = index > 0 ? index - 1 : 0;
+    const QVariantMap fallback = m_profiles[fallbackIndex].toMap();
+    m_pendingProfile = fallback.value("name").toString();
+    applyOverrides(fallback.value("overrides").toList());
 }
 
 void Backend::moveProfileUp(const QString &name) {
