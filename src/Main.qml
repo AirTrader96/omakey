@@ -589,7 +589,8 @@ ApplicationWindow {
                     qsTr("New binding") + "\n" + qsTr("Adds a binding for an unassigned combination. Choose: Launch app (pick from installed apps, already-bound ones show their combo in gray), Run command (enter a shell command), or Switch profile (cycles omakey profiles). Record or type the keys, then save.") + "\n\n" +
                     qsTr("Profiles") + "\n" + qsTr("Save different sets of changes and switch between them. Save current stores your setup. Activate switches profiles. Arrow buttons reorder. Default is always present and cannot be deleted. Switch profile action in New binding creates a cycle hotkey.") + "\n\n" +
                     qsTr("Reset all") + "\n" + qsTr("Removes every change and restores Omarchy defaults. Cannot be undone.") + "\n\n" +
-                    qsTr("Persistence") + "\n" + qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.")
+                    qsTr("Persistence") + "\n" + qsTr("Everything is saved to disk immediately. After reboot, shutdown, sleep, or hibernation your last active profile and all bindings are restored. Omakey does not need to stay running.") + "\n\n" +
+                    qsTr("Uninstalling") + "\n" + qsTr("Removing the package leaves your bindings exactly as they are, and your profiles are kept, so installing again picks up where you left off. Press Reset all before removing omakey if you want Omarchy's defaults back.")
             }
         }
     }

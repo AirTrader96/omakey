@@ -86,6 +86,12 @@ Profiles keep separate sets of changes and let you switch between them:
 
 System keys (media keys, mouse and lid-switch binds) are shown read-only.
 
+## Uninstalling
+
+Removing the package leaves your bindings exactly as they are, and your
+profiles are kept, so installing omakey again picks up where you left off.
+Press *Reset all* before removing it if you want Omarchy's defaults back.
+
 ## How it writes
 
 omakey appends its bindings as a single managed block:
