@@ -596,7 +596,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: ScrollBar {
+                    parent: helpScroll
+                    x: helpScroll.mirrored ? 0 : helpScroll.width - width
+                    y: helpScroll.topPadding
+                    height: helpScroll.availableHeight
+                    policy: helpScroll.contentHeight > helpScroll.height
+                            ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
 
                 Label {
                     width: helpScroll.availableWidth
